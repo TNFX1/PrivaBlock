@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- New list group "Regional" with AdGuard – Turkish. Like uBlock Origin, it is on by default when the
+  browser's language is Turkish. It closes the empty ad slots at the top of Hürriyet, Sözcü and
+  Habertürk and hides Turkish ad networks' boxes.
+- New built-in list "PrivaBlock – Fixes" (on in every profile, shipped inside the extension):
+  - Kanal D and atv live TV start again: their country checks (`geoloc.hurriyet.com.tr`,
+    `ipcheck.tmgrup.com.tr`) were blocked by HaGeZi, so the players never loaded.
+  - Kanal D: no more script errors from AdGuard Turkish's `adservice` stand-in.
+  - Milliyet: the empty ad slot at the top is hidden.
+- `tests/browser/realworld.mjs`: real sites in headless Helium with no blocker, PrivaBlock alone and
+  Helium's uBlock Origin alone (blocked requests, leaked trackers, visible ads, page errors, video start).
+
 ## 3.1.3 — 2026-11-14
 
 - Chromium: built with this week's filter lists. From now on a Chromium build with fresh lists is

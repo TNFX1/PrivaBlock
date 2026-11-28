@@ -30,6 +30,8 @@ const state = {
 // ------------------------------------------------------------------ filter lists
 
 async function cachedOrFetched(id, url, force, anyAge = false) {
+  // Lists shipped inside the extension change only with an update: always read the packaged copy.
+  if (url.startsWith("/")) return { text: await fetchList(url), updated: Date.now(), source: "bundled" };
   const key = `list:${id}`;
   const cached = (await browser.storage.local.get(key))[key];
   const fresh = cached && (anyAge || Date.now() - cached.updated < REFRESH_AFTER_MS);

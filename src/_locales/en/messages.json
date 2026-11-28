@@ -104,6 +104,12 @@
  "group_privacy": {
   "message": "Privacy"
  },
+ "builtInList": {
+  "message": "Built into PrivaBlock"
+ },
+ "group_regional": {
+  "message": "Regional"
+ },
  "group_compatibility": {
   "message": "Compatibility"
  },

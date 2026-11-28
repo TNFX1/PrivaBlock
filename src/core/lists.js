@@ -15,11 +15,15 @@ export const LISTS = {
   easyAnnoyances: { group: "annoyances", name: "EasyList – Annoyances", url: "https://ublockorigin.github.io/uAssets/thirdparties/easylist-annoyances.txt" },
   easyCookie: { group: "annoyances", name: "EasyList – Cookie Notices", url: "https://ublockorigin.github.io/uAssets/thirdparties/easylist-cookies.txt" },
   antiAdblock: { group: "annoyances", name: "Adblock Warning Removal List", url: "https://easylist-downloads.adblockplus.org/antiadblockfilters.txt" },
+  // Regional lists: on by default when the browser's UI language matches `lang` (as uBO does).
+  adguardTurkish: { group: "regional", lang: "tr", name: "AdGuard – Turkish", url: "https://filters.adtidy.org/extension/ublock/filters/13.txt" },
+  // PrivaBlock's own small fixes for what the other lists break or miss; shipped inside the extension.
+  privablockFixes: { group: "compatibility", name: "PrivaBlock – Fixes", url: "/lists/fixes.txt" },
 };
 
-export const GROUPS = ["core", "ads", "adsPrivacy", "privacy", "compatibility", "annoyances"];
+export const GROUPS = ["core", "ads", "adsPrivacy", "privacy", "regional", "compatibility", "annoyances"];
 
-const BASE = ["ublock", "ublockQuick", "ublockUnbreak", "easylist", "easyprivacy"];
+const BASE = ["ublock", "ublockQuick", "ublockUnbreak", "easylist", "easyprivacy", "privablockFixes"];
 export const PROFILES = {
   light: BASE,
   balanced: [...BASE, "hagezi", "ublockPrivacy", "antiAdblock"],
@@ -27,9 +31,19 @@ export const PROFILES = {
 };
 export const DEFAULT_PROFILE = "balanced";
 
-/** Enabled list ids: explicit per-list choices win over the profile. */
-export function enabledLists(profile, overrides = {}) {
+/** The browser's UI language ("tr", "en"…); "" outside an extension (build, tests). */
+export function uiLanguage() {
+  try {
+    return (globalThis.chrome?.i18n?.getUILanguage?.() || "").slice(0, 2).toLowerCase();
+  } catch {
+    return "";
+  }
+}
+
+/** Enabled list ids: the profile, plus regional lists for the UI language; explicit per-list choices win. */
+export function enabledLists(profile, overrides = {}, lang = uiLanguage()) {
   const base = new Set(PROFILES[profile] || PROFILES[DEFAULT_PROFILE]);
+  for (const [id, list] of Object.entries(LISTS)) if (list.lang && list.lang === lang) base.add(id);
   for (const [id, on] of Object.entries(overrides)) {
     if (!(id in LISTS)) continue;
     if (on) base.add(id);

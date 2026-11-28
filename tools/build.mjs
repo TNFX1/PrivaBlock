@@ -20,7 +20,7 @@ const { version } = JSON.parse(await readFile(`${root}package.json`, "utf8"));
 async function copySources(browser, out) {
   await rm(out, { recursive: true, force: true });
   await mkdir(out, { recursive: true });
-  for (const dir of ["core", "content", "ui", "icons", "_locales", "redirects", browser]) await cp(`${root}src/${dir}`, `${out}/${dir}`, { recursive: true });
+  for (const dir of ["core", "content", "ui", "icons", "_locales", "redirects", "lists", browser]) await cp(`${root}src/${dir}`, `${out}/${dir}`, { recursive: true });
   await rm(`${out}/${browser}/manifest.json`);
   const manifest = JSON.parse(await readFile(`${root}src/${browser}/manifest.json`, "utf8"));
   manifest.version = version;
@@ -28,6 +28,7 @@ async function copySources(browser, out) {
 }
 
 async function listText(id, url) {
+  if (url.startsWith("/")) return readFile(`${root}src${url}`, "utf8"); // shipped with the extension
   const cache = `${root}.cache/lists/${id}.txt`;
   if (offline && existsSync(cache)) return readFile(cache, "utf8");
   if (offline) throw new Error(`--offline: ${id} is not cached yet`);

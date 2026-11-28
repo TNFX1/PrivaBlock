@@ -104,6 +104,12 @@
  "group_privacy": {
   "message": "Gizlilik"
  },
+ "builtInList": {
+  "message": "PrivaBlock'un içinde"
+ },
+ "group_regional": {
+  "message": "Bölgesel"
+ },
  "group_compatibility": {
   "message": "Uyumluluk"
  },

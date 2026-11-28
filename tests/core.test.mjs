@@ -100,7 +100,13 @@ test("DNR: excluded types keep main_frame excluded; non-ASCII skipped", () => {
 });
 
 test("profiles and per-list overrides", () => {
-  assert.deepEqual(enabledLists("light"), PROFILES.light);
+  assert.deepEqual(enabledLists("light", {}, "en"), PROFILES.light);
+  // regional lists follow the browser's UI language, and an explicit choice still wins
+  assert.ok(enabledLists("balanced", {}, "tr").includes("adguardTurkish"));
+  assert.ok(!enabledLists("balanced", {}, "en").includes("adguardTurkish"));
+  assert.ok(!enabledLists("balanced", { adguardTurkish: false }, "tr").includes("adguardTurkish"));
+  assert.ok(enabledLists("light", { adguardTurkish: true }, "en").includes("adguardTurkish"));
+  for (const profile of Object.keys(PROFILES)) assert.ok(enabledLists(profile, {}, "en").includes("privablockFixes"), profile);
   assert.ok(enabledLists("balanced", { easyCookie: true }).includes("easyCookie"));
   assert.ok(!enabledLists("strict", { adguard: false }).includes("adguard"));
 });
@@ -248,4 +254,21 @@ test("$badfilter cancels the same filter, also from another list", () => {
   const p = parseList(listA, "a", bad);
   assert.deepEqual(p.hosts, ["keep.example"]);
   assert.equal(parseList("||t.example^$script\n||t.example^$script,badfilter", "b").network.length, 0);
+});
+
+test("PrivaBlock's own fixes list lets the TV country checks through other lists' blocks", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const fixes = await readFile(new URL("../src/lists/fixes.txt", import.meta.url), "utf8");
+  const hagezi = "||geoloc.hurriyet.com.tr^\n||ipcheck.tmgrup.com.tr^\n||doubleclick.net^";
+  const e = new Engine();
+  e.add(parseList(hagezi, "hagezi"));
+  e.add(parseList(fixes, "privablockFixes"));
+  for (const url of ["https://geoloc.hurriyet.com.tr/api/country", "https://ipcheck.tmgrup.com.tr/ipcheck/getcity?json=1"])
+    assert.equal(e.match(req(url, "www.kanald.com.tr", "xmlhttprequest")).block, false, url);
+  assert.equal(e.match(req("https://securepubads.doubleclick.net/gpt.js", "www.kanald.com.tr")).block, true);
+  // Chromium: the same exceptions become allow rules, which outrank block rules
+  const rules = listToRules(parseList(fixes, "privablockFixes")).rules;
+  assert.ok(rules.every((r) => r.action.type === "allow" && r.priority > 1));
+  const allowed = rules.flatMap((r) => r.condition.requestDomains || []);
+  assert.ok(allowed.includes("geoloc.hurriyet.com.tr") && allowed.includes("ipcheck.tmgrup.com.tr"));
 });

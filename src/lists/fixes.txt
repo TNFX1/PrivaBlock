@@ -1,0 +1,17 @@
+! Title: PrivaBlock – Fixes
+! Small fixes for things the other bundled lists break or miss. Keep each one narrow and say what it fixes.
+!
+! Country checks that Turkish TV players wait for before they start; HaGeZi lists them as trackers.
+! Kanal D live (kanald.com.tr/canli-yayin): getCountryCode() fails and the player never loads.
+@@||geoloc.hurriyet.com.tr^
+! atv live (atv.com.tr/canli-yayin): the player stays empty without its city/country answer.
+@@||ipcheck.tmgrup.com.tr^
+!
+! Kanal D: AdGuard Turkish turns `adservice` into {} but the page's inline code calls
+! adservice.oopAdUnits / adUnits / noLazyAdUnits .push(...), which throws and stops the rest of those scripts.
+kanald.com.tr##+js(set-constant, adservice.oopAdUnits, [])
+kanald.com.tr##+js(set-constant, adservice.adUnits, [])
+kanald.com.tr##+js(set-constant, adservice.noLazyAdUnits, [])
+!
+! Milliyet: the empty 280 px masthead ad slot at the top (AdGuard Turkish hides it on hurriyet.com.tr only).
+milliyet.com.tr##.masthead-header

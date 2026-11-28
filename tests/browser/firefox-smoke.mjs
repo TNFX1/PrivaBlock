@@ -105,6 +105,7 @@ try {
     await sleep(1000);
   }
   check("filter lists load", settings.ruleCount > 1000, settings.ruleCount);
+  check("built-in fixes list loads from the package", settings.lists?.privablockFixes?.ok && settings.lists.privablockFixes.source === "bundled", JSON.stringify(settings.lists?.privablockFixes));
   check("balanced profile is the default", settings.profile === "balanced");
   check("fingerprint protection is off by default", settings.fingerprint === false);
 

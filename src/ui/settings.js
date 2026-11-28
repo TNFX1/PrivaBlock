@@ -97,7 +97,7 @@ function renderCustomLists() {
   for (const list of lists) {
     const status = listStatus(list.id);
     root.append(el("div", { class: "row" },
-      el("div", {}, el("b", { text: list.name }), el("span", { class: "url", text: list.url }), el("small", { text: status.text, class: status.error ? "error" : "" })),
+      el("div", {}, el("b", { text: list.name }), el("span", { class: "url", text: list.url.startsWith("/") ? t("builtInList") : list.url }), el("small", { text: status.text, class: status.error ? "error" : "" })),
       el("div", { class: "actions" },
         switchControl(list.enabled !== false, (on) => change("toggleCustomList", { id: list.id, enabled: on }), list.name),
         el("button", {
