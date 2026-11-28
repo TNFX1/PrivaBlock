@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.2.0 — 2026-11-28
+
+- Link cleaning: tracking parameters are removed from addresses before the page loads
+  (`$removeparam` filters, as in uBlock Origin). New list **AdGuard – URL Tracking**, on in every
+  profile, and the built-in fixes list adds the standard `utm_*` tags and YouTube's `si`.
+  On Chromium only plain parameter names are supported (no regex forms).
+- Right-click a link or a page: **Copy clean link** copies the address without its tracking parameters.
+- New permissions: `contextMenus` and `clipboardWrite` (for the copy menu).
+
 ## 3.1.4 — 2026-11-28
 
 - New list group "Regional" with AdGuard – Turkish. Like uBlock Origin, it is on by default when the

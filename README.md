@@ -22,6 +22,9 @@
 - **Hides leftover ad boxes and sticky ad bars** on pages (site-specific and generic element hiding),
   including YouTube's ad slots, and runs the lists' procedural rules (`:has-text()`, `:upward()`…).
 - **Closes pop-up ad tabs** that pages open (`$popup` filters).
+- **Cleans links**: tracking parameters (`utm_*`, `fbclid`, YouTube's `si`, Instagram's `igsh`…) are removed from
+  addresses before pages load (`$removeparam` filters, AdGuard – URL Tracking), and right-clicking a link
+  gives *Copy clean link*.
 - **Scriptlets**: the lists' `+js()` rules that defuse anti-adblock walls, pop-ups and cookie banners
   inside the page (PrivaBlock's own implementation of the common ones).
 - **Element picker**: click any part of a page to hide it from then on (popup, or <kbd>Alt+Shift+H</kbd>).
@@ -114,6 +117,8 @@ izleyicileri engeller. Hesap, sunucu ve analitik yoktur; ayarlar ve istatistikle
 - Sayfadaki boş reklam kutularını gizleme (YouTube dahil), listelerdeki gelişmiş (procedural) kurallar
 - Reklam engelleyici uyarılarını, açılır pencereleri ve çerez bildirimlerini sayfanın içinde etkisiz
   bırakan scriptlet kuralları (`+js()`)
+- Link temizleme: `utm_*`, `fbclid`, YouTube'un `si`, Instagram'ın `igsh` gibi izleme parametreleri sayfa
+  açılmadan silinir; bir linke sağ tıklayıp *Temiz linki kopyala* ile temiz halini kopyalayabilirsiniz
 - Öğe seçici: sayfada istediğiniz yere tıklayıp gizleyin (açılır pencere veya <kbd>Alt+Shift+H</kbd>)
 - Ayarları, listeleri ve filtreleri dosyaya yedekleme ve geri yükleme
 - Kendi kurallarınız ve URL ile eklenen özel listeler
