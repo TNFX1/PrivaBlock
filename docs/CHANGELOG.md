@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 3.1.4 — 2026-11-28
 
 - New list group "Regional" with AdGuard – Turkish. Like uBlock Origin, it is on by default when the
   browser's language is Turkish. It closes the empty ad slots at the top of Hürriyet, Sözcü and
