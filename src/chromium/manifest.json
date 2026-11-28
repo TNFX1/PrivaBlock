@@ -13,6 +13,8 @@
     "unlimitedStorage",
     "tabs",
     "alarms",
+    "contextMenus",
+    "clipboardWrite",
     "webRequest"
   ],
   "host_permissions": [

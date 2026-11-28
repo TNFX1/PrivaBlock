@@ -367,5 +367,8 @@
  },
  "shortcutsHintChromium": {
   "message": "Alt+Shift+H hides an element. Change it, or add one for switching the current site on and off, at chrome://extensions/shortcuts."
+ },
+ "copyCleanLink": {
+  "message": "Copy clean link"
  }
 }

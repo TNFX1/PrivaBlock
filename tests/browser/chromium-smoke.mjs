@@ -21,7 +21,7 @@ const check = (name, ok, detail = "") => {
 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-const MY_FILTERS = ["127.0.0.1##.pb-hide-me", "127.0.0.1##.pb-proc:has-text(Sponsored)", "127.0.0.1##+js(set, pbTest, true)", "##.pb-generic-ad", "/ima3.js$script,redirect=google-ima.js,domain=127.0.0.1"].join("\n");
+const MY_FILTERS = ["127.0.0.1##.pb-hide-me", "127.0.0.1##.pb-proc:has-text(Sponsored)", "127.0.0.1##+js(set, pbTest, true)", "##.pb-generic-ad", "/ima3.js$script,redirect=google-ima.js,domain=127.0.0.1", "||127.0.0.1^$removeparam=pbtrack"].join("\n");
 const PAGE = `<!doctype html><title>t</title><div class="pb-hide-me">cosmetic target</div>
 <div class="pb-proc">Sponsored content</div><div class="pb-generic-ad">generic</div><script src="/ima3.js"></script><div class="pb-pick-me" style="width:300px;height:60px;background:#eee">pick me</div><script>
 window.results = {};
@@ -231,6 +231,10 @@ try {
   check("the popup draws one quill per blocked request in the current row", Number(drawn?.count) > 0 && drawn.quills === quillCount(Number(drawn.count)), JSON.stringify(drawn));
   popup.close();
   await json(`/json/close/${popupTarget.id}`).catch(() => {});
+
+  await go(`${pageUrl}empty?pbtrack=1&keep=2`);
+  const search = await evaluate("location.search");
+  check("$removeparam: the page loads without the tracking parameter", search === "?keep=2", search);
 
   // The open popup asks once a second; past 20 asks Chromium refuses getMatchedRules for 10 minutes,
   // and the count must not fall back to 0 then.

@@ -97,6 +97,8 @@ export class Engine {
     this.redirectRules = new FilterIndex(); // $redirect-rule: a surrogate for requests something else blocks
     this.scriptlets = []; // parsed +js rules; looked up per page by the handoff script (see scriptlets.js)
     this.scriptletExceptions = [];
+    this.removeparams = new FilterIndex(); // $removeparam: query parameters to strip from addresses
+    this.removeparamExceptions = new FilterIndex();
     this.stats = { network: 0, hosts: 0, cosmetic: 0, scriptlets: 0, unsupported: 0 };
   }
 
@@ -115,6 +117,7 @@ export class Engine {
     this.addPopups(parsed.popups, parsed.popupExceptions);
     this.addHideExceptions(parsed.hideExceptions);
     for (const f of parsed.redirectRules || []) this.redirectRules.add(f);
+    this.addRemoveparams(parsed.removeparams, parsed.removeparamExceptions);
     this.stats.network += parsed.network.length;
     this.stats.hosts += parsed.hosts.length;
     this.stats.unsupported += parsed.unsupported || 0;
@@ -183,6 +186,56 @@ export class Engine {
   }
 
   /** Whether a new tab opened by `pageHost` and loading `url` is a popup the lists block. */
+  addRemoveparams(rules = [], exceptions = []) {
+    for (const f of rules) this.removeparams.add(f);
+    for (const f of exceptions) this.removeparamExceptions.add(f);
+  }
+
+  /**
+   * `url` without the query parameters $removeparam filters remove (the rest keeps its exact
+   * encoding, the fragment stays), or null when nothing is removed. Filters without types apply to
+   * every request type, pages included. Regex forms test "name=value", as in uBlock Origin.
+   */
+  cleanUrl({ url, pageHost = "", type = "document" }) {
+    const q = url.indexOf("?");
+    if (q < 0) return null;
+    const hash = url.indexOf("#", q);
+    const end = hash < 0 ? url.length : hash;
+    const pairs = url.slice(q + 1, end).split("&").filter(Boolean);
+    if (!pairs.length) return null;
+    let requestHost;
+    try {
+      requestHost = normalizeHost(new URL(url).hostname);
+    } catch {
+      return null;
+    }
+    pageHost = normalizeHost(pageHost || requestHost);
+    const ctx = { url, requestHost, pageHost, type, thirdParty: !sameSite(requestHost, pageHost) };
+    const fits = (f) => applies({ ...f, types: f.types.length ? f.types : [type] }, ctx);
+    const excepted = [...new Set(this.removeparamExceptions.candidates(requestHost, url))].filter(fits).map((f) => f.removeparam);
+    if (excepted.some((r) => r.all)) return null;
+    const kept = new Set(excepted.map((r) => r.name).filter(Boolean));
+    const rules = [...new Set(this.removeparams.candidates(requestHost, url))].filter(fits).map((f) => f.removeparam);
+    if (!rules.length) return null;
+    const nameOf = (pair) => {
+      const raw = pair.split("=")[0];
+      try {
+        return decodeURIComponent(raw);
+      } catch {
+        return raw;
+      }
+    };
+    const drop = (pair) => {
+      const name = nameOf(pair);
+      if (kept.has(name)) return false;
+      return rules.some((r) => r.all || r.name === name || (r.not !== undefined && r.not !== name)
+        || r.regex?.test(pair) || (r.notRegex && !r.notRegex.test(pair)));
+    };
+    const left = pairs.filter((pair) => !drop(pair));
+    if (left.length === pairs.length) return null;
+    return url.slice(0, q) + (left.length ? `?${left.join("&")}` : "") + url.slice(end);
+  }
+
   popupBlocked({ url, pageHost }) {
     const requestHost = new URL(url).hostname;
     const ctx = { url, requestHost, pageHost: normalizeHost(pageHost), type: "popup", thirdParty: !!pageHost && !sameSite(requestHost, pageHost) };

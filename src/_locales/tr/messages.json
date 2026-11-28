@@ -367,5 +367,8 @@
  },
  "shortcutsHintChromium": {
   "message": "Alt+Shift+H bir öğeyi gizler. Bunu değiştirmek veya siteyi açıp kapatan bir kısayol eklemek için: chrome://extensions/shortcuts."
+ },
+ "copyCleanLink": {
+  "message": "Temiz linki kopyala"
  }
 }

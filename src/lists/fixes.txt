@@ -15,3 +15,13 @@ kanald.com.tr##+js(set-constant, adservice.noLazyAdUnits, [])
 !
 ! Milliyet: the empty 280 px masthead ad slot at the top (AdGuard Turkish hides it on hurriyet.com.tr only).
 milliyet.com.tr##.masthead-header
+
+! Link cleaning. AdGuard URL Tracking leaves the standard campaign tags in on purpose; links people
+! share should not carry them.
+$removeparam=utm_source
+$removeparam=utm_medium
+$removeparam=utm_campaign
+$removeparam=utm_term
+$removeparam=utm_content
+! YouTube share links carry "si" (who shared it with whom) on youtube.com too, not only youtu.be.
+||youtube.com^$removeparam=si

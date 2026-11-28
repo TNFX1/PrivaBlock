@@ -78,6 +78,8 @@ async function buildChromiumRulesets(out, manifest) {
     await writeFile(`${out}/cosmetic/${id}.json`, JSON.stringify({
       cosmetic: parsed.cosmetic.map(slim), exceptions: parsed.cosmeticExceptions.map(slim),
       popups: parsed.popups, popupExceptions: parsed.popupExceptions, hideExceptions: parsed.hideExceptions,
+      // $removeparam lines as text: they hold RegExps, and the worker turns them into dynamic rules
+      removeparamText: texts[id].split(/\r?\n/).filter((l) => /\$(?:.*,)?(?:removeparam|queryprune)(?:[=,]|$)/.test(l)).join("\n"),
     }));
     const shards = scriptletShards(scriptletData(parsed.scriptlets, scriptletExceptions));
     for (const [i, shard] of shards.entries()) await writeFile(`${out}/scriptlets/${id}-${i}.js`, handoffCode(shard.data));

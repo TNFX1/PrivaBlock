@@ -149,19 +149,23 @@ let started = null; // promise of the first rebuild; null once it is done
 
 function onBeforeRequest(d) {
   if (started && d.tabId >= 0) return started.then(() => onBeforeRequest(d));
-  if (d.type === "main_frame" || !d.url) return {};
+  if (!d.url) return {};
   let requestHost, pageHost;
   try {
     requestHost = new URL(d.url).hostname;
-    pageHost = new URL(d.documentUrl || d.originUrl || d.url).hostname;
+    pageHost = d.type === "main_frame" ? requestHost : new URL(d.documentUrl || d.originUrl || d.url).hostname;
   } catch {
     return {};
   }
   if (siteDisabled(pageHost)) return {};
   const type = RESOURCE_TYPES.has(TYPE_FROM_FIREFOX[d.type] || d.type) ? TYPE_FROM_FIREFOX[d.type] || d.type : "other";
+  // $removeparam: load the address without its tracking parameters (the cleaned one has none left).
+  const clean = engine.cleanUrl({ url: d.url, pageHost, type });
+  if (d.type === "main_frame") return clean ? { redirectUrl: clean } : {};
   const { block, filter } = engine.match({ url: d.url, requestHost, pageHost, type });
   if (state.loggerPorts.has(d.tabId)) log(d.tabId, { action: block ? "block" : "allow", type, url: d.url, filter, pageHost, requestHost });
   if (!block) {
+    if (clean) return { redirectUrl: clean };
     const replacers = engine.replacersFor({ url: d.url, requestHost, pageHost, type });
     if (replacers.length) rewriteResponse(d.requestId, replacers);
     return {};
@@ -509,3 +513,15 @@ started = Promise.race([init(), new Promise((r) => setTimeout(r, STARTUP_HOLD_MS
     // Lists that were too old to wait for are downloaded now.
     if (Object.values(state.lists).some((l) => l.updated && Date.now() - l.updated >= REFRESH_AFTER_MS)) rebuild(false).catch(() => {});
   });
+
+// ------------------------------------------------------------------ copy clean link
+
+browser.contextMenus.create({ id: "copyCleanLink", title: browser.i18n.getMessage("copyCleanLink"), contexts: ["link", "page"] });
+browser.contextMenus.onClicked.addListener(async (info) => {
+  if (info.menuItemId !== "copyCleanLink") return;
+  const url = info.linkUrl || info.pageUrl;
+  if (started) await started;
+  // An explicit request: cleaned even on sites switched off (that switch is about not breaking pages).
+  const clean = engine.cleanUrl({ url, pageHost: hostOf(info.pageUrl || url) }) || url;
+  await navigator.clipboard.writeText(clean).catch((error) => console.error("PrivaBlock copy failed", error));
+});

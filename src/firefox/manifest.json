@@ -12,6 +12,8 @@
     "tabs",
     "privacy",
     "alarms",
+    "contextMenus",
+    "clipboardWrite",
     "<all_urls>"
   ],
   "background": {

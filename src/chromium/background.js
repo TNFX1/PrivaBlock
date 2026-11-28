@@ -3,7 +3,7 @@
 import { Engine } from "../core/engine.js";
 import { parseList } from "../core/filters.js";
 import { LISTS, PROFILES, enabledLists } from "../core/lists.js";
-import { listToRules, siteDisabledRule } from "../core/dnr.js";
+import { listToRules, removeparamRules, siteDisabledRule } from "../core/dnr.js";
 import { normalizeHost, domainMatches } from "../core/psl.js";
 import { loadSettings, migrate, fetchList, siteForUrl, pickerFilter, withFilter, backupValues } from "../core/runtime.js";
 import { hostMatches } from "../core/scriptlets.js";
@@ -60,13 +60,26 @@ async function applyDynamicRules(settings, force = false) {
     }
   }
   let truncated = 0;
+  const params = { rules: [], exceptions: [] }; // $removeparam of enabled bundled lists and user filters
+  for (const id of enabledLists(settings.profile, settings.listOverrides)) {
+    const parsed = parseList((await bundledCosmetic(id))?.removeparamText || "", id);
+    params.rules.push(...parsed.removeparams);
+    params.exceptions.push(...parsed.removeparamExceptions);
+  }
   for (const { id, text } of sources) {
-    const { rules: converted, skipped } = listToRules(parseList(text, id), rules.length + 1);
+    const parsed = parseList(text, id);
+    params.rules.push(...parsed.removeparams);
+    params.exceptions.push(...parsed.removeparamExceptions);
+    const { rules: converted, skipped } = listToRules(parsed, rules.length + 1);
     const room = MAX_DYNAMIC - rules.length;
     rules.push(...converted.slice(0, Math.max(0, room)));
     truncated += Math.max(0, converted.length - room);
     lists[id] = { ...lists[id], ok: lists[id]?.ok ?? true, rules: converted.length, skipped };
   }
+  const cleaning = removeparamRules(params.rules, params.exceptions, rules.length + 1).rules;
+  const room = Math.max(0, MAX_DYNAMIC - rules.length);
+  rules.push(...cleaning.slice(0, room));
+  truncated += Math.max(0, cleaning.length - room);
   const old = await dnr.getDynamicRules();
   await dnr.updateDynamicRules({ removeRuleIds: old.map((r) => r.id), addRules: rules });
   await chrome.storage.local.set({ dynamicStatus: { lists, truncated, count: rules.length, max: MAX_DYNAMIC, updated: Date.now() } });
@@ -100,13 +113,24 @@ async function applyScriptlets(settings) {
 
 // ------------------------------------------------------------------ cosmetic filtering
 
+/** A bundled list's cosmetic/<id>.json (cosmetic rules, popups, $removeparam text), or null. */
+async function bundledCosmetic(id) {
+  try {
+    return await (await fetch(chrome.runtime.getURL(`cosmetic/${id}.json`))).json();
+  } catch {
+    return null;
+  }
+}
+
 async function cosmeticEngine() {
   cosmetic ??= (async () => {
     const settings = await loadSettings(chrome.storage.local);
     const engine = new Engine();
     for (const id of enabledLists(settings.profile, settings.listOverrides)) {
       try {
-        const data = await (await fetch(chrome.runtime.getURL(`cosmetic/${id}.json`))).json();
+        const data = await bundledCosmetic(id);
+        const params = parseList(data.removeparamText || "", id);
+        engine.addRemoveparams(params.removeparams, params.removeparamExceptions);
         engine.addCosmetic(data.cosmetic, data.exceptions); // scriptlets of bundled lists are registered instead
         engine.addPopups(data.popups, data.popupExceptions);
         engine.addHideExceptions(data.hideExceptions);
@@ -126,6 +150,7 @@ async function cosmeticEngine() {
       engine.addScriptlets(parsed.scriptlets, parsed.scriptletExceptions);
       engine.addPopups(parsed.popups, parsed.popupExceptions);
       engine.addHideExceptions(parsed.hideExceptions);
+      engine.addRemoveparams(parsed.removeparams, parsed.removeparamExceptions);
     }
     return { engine, disabledSites: settings.disabledSites };
   })();
@@ -514,4 +539,36 @@ chrome.runtime.onInstalled.addListener(async () => {
 });
 chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === "refresh-lists") applyAll(false).catch(() => {});
+});
+
+// ------------------------------------------------------------------ copy clean link
+
+chrome.contextMenus.removeAll(() => {
+  chrome.contextMenus.create({ id: "copyCleanLink", title: chrome.i18n.getMessage("copyCleanLink"), contexts: ["link", "page"] });
+});
+chrome.contextMenus.onClicked.addListener(async (info, tab) => {
+  if (info.menuItemId !== "copyCleanLink" || !tab?.id) return;
+  const url = info.linkUrl || info.pageUrl;
+  const { engine } = await cosmeticEngine();
+  let pageHost = "";
+  try {
+    pageHost = new URL(info.pageUrl || url).hostname;
+  } catch {}
+  const clean = engine.cleanUrl({ url, pageHost }) || url;
+  // A service worker has no clipboard: write it from the page.
+  await chrome.scripting.executeScript({
+    target: { tabId: tab.id, frameIds: [info.frameId || 0] },
+    args: [clean],
+    func: async (text) => {
+      try {
+        await navigator.clipboard.writeText(text);
+      } catch {
+        const area = Object.assign(document.createElement("textarea"), { value: text });
+        document.documentElement.append(area);
+        area.select();
+        document.execCommand("copy");
+        area.remove();
+      }
+    },
+  }).catch((error) => console.error("PrivaBlock copy failed", error));
 });

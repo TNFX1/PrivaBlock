@@ -11,6 +11,7 @@ export const LISTS = {
   hageziPlus: { group: "adsPrivacy", name: "HaGeZi Multi PRO++", url: "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/pro.plus.txt" },
   easyprivacy: { group: "privacy", name: "EasyPrivacy", url: "https://ublockorigin.github.io/uAssets/thirdparties/easyprivacy.txt" },
   ublockPrivacy: { trusted: true, group: "privacy", name: "uBlock filters – Privacy", url: "https://ublockorigin.github.io/uAssets/filters/privacy.txt" },
+  adguardUrlTracking: { group: "privacy", name: "AdGuard – URL Tracking", url: "https://filters.adtidy.org/extension/ublock/filters/17.txt" },
   adguardPrivacy: { group: "privacy", name: "AdGuard – Tracking Protection", url: "https://filters.adtidy.org/extension/ublock/filters/3.txt" },
   easyAnnoyances: { group: "annoyances", name: "EasyList – Annoyances", url: "https://ublockorigin.github.io/uAssets/thirdparties/easylist-annoyances.txt" },
   easyCookie: { group: "annoyances", name: "EasyList – Cookie Notices", url: "https://ublockorigin.github.io/uAssets/thirdparties/easylist-cookies.txt" },
@@ -23,7 +24,7 @@ export const LISTS = {
 
 export const GROUPS = ["core", "ads", "adsPrivacy", "privacy", "regional", "compatibility", "annoyances"];
 
-const BASE = ["ublock", "ublockQuick", "ublockUnbreak", "easylist", "easyprivacy", "privablockFixes"];
+const BASE = ["ublock", "ublockQuick", "ublockUnbreak", "easylist", "easyprivacy", "adguardUrlTracking", "privablockFixes"];
 export const PROFILES = {
   light: BASE,
   balanced: [...BASE, "hagezi", "ublockPrivacy", "antiAdblock"],

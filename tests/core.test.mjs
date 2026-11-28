@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { siteOf, sameSite } from "../src/core/psl.js";
 import { parseList, parseNetworkFilter, badfiltersOf } from "../src/core/filters.js";
 import { Engine, patternToken } from "../src/core/engine.js";
-import { listToRules, filterToRule } from "../src/core/dnr.js";
+import { listToRules, filterToRule, removeparamRules } from "../src/core/dnr.js";
 import { enabledLists, PROFILES } from "../src/core/lists.js";
 import { quillCount, quillShape } from "../src/core/quills.js";
 import { loadSettings, pickerFilter, withFilter, backupOf, backupValues } from "../src/core/runtime.js";
@@ -68,7 +68,7 @@ test("bare host names are host filters (uBlock Origin semantics)", () => {
 test("regex filters and unknown options are skipped, not misapplied", () => {
   assert.equal(parseNetworkFilter("/ad[0-9]+/", "t"), null);
   assert.equal(parseNetworkFilter("||x.com^$csp=script-src 'none'", "t"), null);
-  const p = parseList("/ad[0-9]+/\n||x.com^$removeparam=utm\n##+js(nowoif)\nexample.com##+js(no-such-scriptlet)", "t");
+  const p = parseList("/ad[0-9]+/\n||x.com^$header=via\n##+js(nowoif)\nexample.com##+js(no-such-scriptlet)", "t");
   assert.equal(p.unsupported, 4);
 });
 
@@ -271,4 +271,66 @@ test("PrivaBlock's own fixes list lets the TV country checks through other lists
   assert.ok(rules.every((r) => r.action.type === "allow" && r.priority > 1));
   const allowed = rules.flatMap((r) => r.condition.requestDomains || []);
   assert.ok(allowed.includes("geoloc.hurriyet.com.tr") && allowed.includes("ipcheck.tmgrup.com.tr"));
+});
+
+test("removeparam: forms and where they land", () => {
+  const p = parseList([
+    "$removeparam=utm_source", "||youtube.com^$removeparam=si", "$removeparam=/^utm_/", "$removeparam=~id",
+    "||x.com^$removeparam", "$queryprune=fbclid", "@@||a.com^$removeparam=ref",
+  ].join("\n"), "t");
+  assert.equal(p.network.length + p.exceptions.length, 0);
+  assert.equal(p.removeparams.length, 6);
+  assert.deepEqual(p.removeparams[0].removeparam, { name: "utm_source" });
+  assert.equal(p.removeparams[0].pattern, "");
+  assert.equal(p.removeparams[1].pattern, "||youtube.com^");
+  assert.ok(p.removeparams[2].removeparam.regex instanceof RegExp);
+  assert.deepEqual(p.removeparams[3].removeparam, { not: "id" });
+  assert.deepEqual(p.removeparams[4].removeparam, { all: true });
+  assert.deepEqual(p.removeparams[5].removeparam, { name: "fbclid" });
+  assert.deepEqual(p.removeparamExceptions.map((f) => f.removeparam), [{ name: "ref" }]);
+});
+
+test("cleanUrl removes parameters and keeps everything else", () => {
+  const e = new Engine();
+  e.add(parseList("$removeparam=utm_source\n||y.com^$removeparam=si\n$removeparam=/^fb/\n||z.com^$removeparam=~id\n@@||x.com^$removeparam=utm_source", "t"));
+  const c = (url, pageHost = "") => e.cleanUrl({ url, pageHost });
+  assert.equal(c("https://a.com/p?utm_source=1&id=2#top"), "https://a.com/p?id=2#top");
+  assert.equal(c("https://a.com/p?utm_source=1"), "https://a.com/p");
+  assert.equal(c("https://a.com/p?a=%26&utm_source=1"), "https://a.com/p?a=%26");
+  assert.equal(c("https://a.com/p?UTM_SOURCE=1"), null);
+  assert.equal(c("https://a.com/p?si=1"), null);
+  assert.equal(c("https://y.com/w?si=1&v=2"), "https://y.com/w?v=2");
+  assert.equal(c("https://a.com/?fbclid=1&q=2"), "https://a.com/?q=2");
+  assert.equal(c("https://z.com/?id=1&x=2&y=3"), "https://z.com/?id=1");
+  assert.equal(c("https://x.com/?utm_source=1"), null);
+  assert.equal(c("https://a.com/p"), null);
+});
+
+test("removeparam to DNR: one rule per request, global names folded in", () => {
+  const p = parseList([
+    "$removeparam=utm_source", "$removeparam=gclid", "$removeparam=si", "$removeparam=/^utm_/",
+    "||youtube.com^$removeparam=pp", "||m.youtube.com^$removeparam=mm", "@@||a.com^$removeparam=si", "@@||off.com^$removeparam",
+  ].join("\n"), "t");
+  const { rules, skipped } = removeparamRules(p.removeparams, p.removeparamExceptions, 10);
+  assert.equal(skipped, 1);
+  const names = (r) => r.action.redirect.transform.queryTransform.removeParams;
+  const at = (d) => rules.find((r) => r.condition.requestDomains?.[0] === d);
+  const global = rules.find((r) => !r.condition.requestDomains);
+  assert.deepEqual(names(global), ["gclid", "si", "utm_source"]);
+  assert.deepEqual(global.condition.excludedRequestDomains, ["a.com", "m.youtube.com", "off.com", "youtube.com"]);
+  assert.deepEqual(global.condition.resourceTypes, ["main_frame", "sub_frame"]);
+  assert.deepEqual(names(at("a.com")), ["gclid", "utm_source"]);
+  assert.deepEqual(names(at("youtube.com")), ["gclid", "pp", "si", "utm_source"]);
+  assert.deepEqual(at("youtube.com").condition.excludedRequestDomains, ["m.youtube.com"]);
+  assert.deepEqual(names(at("m.youtube.com")), ["gclid", "mm", "pp", "si", "utm_source"]);
+  assert.equal(at("off.com"), undefined);
+  assert.equal(rules[0].id, 10);
+  assert.ok(rules.every((r) => r.priority === 1));
+  const scoped = removeparamRules(parseList("$removeparam=epi,domain=microsoft.com|xbox.com", "t").removeparams).rules;
+  assert.deepEqual(scoped.map((r) => r.condition.requestDomains), [["microsoft.com"], ["xbox.com"]]);
+  assert.ok(scoped.every((r) => r.condition.initiatorDomains === undefined));
+});
+
+test("AdGuard URL Tracking is on in every profile", () => {
+  for (const profile of Object.keys(PROFILES)) assert.ok(enabledLists(profile).includes("adguardUrlTracking"), profile);
 });

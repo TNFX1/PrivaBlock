@@ -125,3 +125,131 @@ export function siteDisabledRule(id, site) {
     condition: { requestDomains: [site], resourceTypes: ["main_frame", "sub_frame"] },
   };
 }
+
+// Typeless $removeparam filters clean page and frame addresses (where tracking parameters live).
+const PARAM_TYPES = ["main_frame", "sub_frame"];
+
+/** "a.b.com" → ["a.b.com", "b.com", "com"] */
+const selfAndParents = (d) => d.split(".").map((_, i, parts) => parts.slice(i).join("."));
+
+/**
+ * $removeparam filters → DNR rules that strip query parameters ({ rules, skipped }).
+ * Chromium applies only ONE redirect rule to a request, so the rules must not overlap: one rule per
+ * site (`||site^$removeparam=x`, with the names of its parent sites and the global names folded in,
+ * and its own subsites excluded) and one global rule for every other site. Only plain names convert
+ * (DNR has no regex or "all but" removal). Exceptions: `@@$removeparam=x` drops x;
+ * `@@||site^$removeparam[=x]` turns x (or everything) off on that site; other exceptions drop their
+ * name everywhere rather than risk breaking a page. Priority = block, so a block on the same request
+ * still wins and allow rules beat both.
+ */
+export function removeparamRules(filters, exceptions = [], firstId = 1) {
+  let skipped = 0;
+  const dropped = new Set();
+  const excludedFor = new Map(); // name → Set(site); "" = every name
+  const exclude = (name, site) => {
+    if (!excludedFor.has(name)) excludedFor.set(name, new Set());
+    excludedFor.get(name).add(site);
+  };
+  for (const e of exceptions) {
+    const r = e.removeparam;
+    const plain = !e.pageDomains && !e.to && !e.types.length && !e.party;
+    const site = plain && e.requestDomain && e.pattern === `||${e.requestDomain}^` ? asciiDomain(e.requestDomain) : "";
+    if (r.name && plain && !e.pattern) dropped.add(r.name);
+    else if (site && (r.name || r.all)) exclude(r.name || "", site);
+    else if (r.name) dropped.add(r.name);
+    else skipped++;
+  }
+  const offAt = (name, site) => selfAndParents(site).some((d) => excludedFor.get(name)?.has(d) || excludedFor.get("")?.has(d));
+  const global = new Set();
+  const bySite = new Map(); // site → Set(name)
+  const complex = new Map(); // condition key → { condition, names }
+  for (const f of filters) {
+    const name = f.removeparam.name;
+    if (!name || !/^[\x21-\x7e]+$/.test(name)) {
+      skipped++;
+      continue;
+    }
+    if (dropped.has(name)) continue;
+    const simple = !f.pageDomains && !f.to && !f.types.length && !f.party && !f.matchCase;
+    if (simple && !f.pattern) {
+      global.add(name);
+      continue;
+    }
+    if (simple && f.requestDomain && f.pattern === `||${f.requestDomain}^`) {
+      const site = asciiDomain(f.requestDomain);
+      if (!site) skipped++;
+      else {
+        if (!bySite.has(site)) bySite.set(site, new Set());
+        bySite.get(site).add(name);
+      }
+      continue;
+    }
+    const base = filterToRule({ ...f, pattern: f.pattern || "*", exception: false, redirect: null, important: false });
+    if (!base) {
+      skipped++;
+      continue;
+    }
+    const condition = base.condition;
+    if (condition.urlFilter === "*") delete condition.urlFilter;
+    if (!f.types.length) {
+      delete condition.excludedResourceTypes;
+      condition.resourceTypes = PARAM_TYPES;
+      // For a page address, domain= names the page itself (as the engine reads it), not who opened it.
+      if (condition.initiatorDomains && !condition.requestDomains) {
+        condition.requestDomains = condition.initiatorDomains;
+        delete condition.initiatorDomains;
+      }
+      if (condition.excludedInitiatorDomains) {
+        condition.excludedRequestDomains = [...(condition.excludedRequestDomains || []), ...condition.excludedInitiatorDomains];
+        delete condition.excludedInitiatorDomains;
+      }
+    }
+    // `$removeparam=x,domain=a.com|b.com` is a site rule for each site.
+    if (!f.types.length && Object.keys(condition).every((k) => k === "requestDomains" || k === "resourceTypes")) {
+      for (const site of condition.requestDomains) {
+        if (!bySite.has(site)) bySite.set(site, new Set());
+        bySite.get(site).add(name);
+      }
+      continue;
+    }
+    const excluded = [...new Set([...(condition.excludedRequestDomains || []), ...(excludedFor.get(name) || []), ...(excludedFor.get("") || [])])];
+    if (excluded.length) condition.excludedRequestDomains = excluded.sort();
+    const key = JSON.stringify(condition);
+    if (!complex.has(key)) complex.set(key, { condition, names: new Set() });
+    complex.get(key).names.add(name);
+  }
+  // Sites where a global name is switched off need their own rule too.
+  for (const [name, sites] of excludedFor) {
+    if (name && global.has(name)) for (const site of sites) if (!bySite.has(site)) bySite.set(site, new Set());
+  }
+  const allOff = [...(excludedFor.get("") || [])];
+  const rule = (names, condition) => ({
+    priority: PRIORITY.block,
+    action: { type: "redirect", redirect: { transform: { queryTransform: { removeParams: [...names].sort() } } } },
+    condition: { ...condition, resourceTypes: condition.resourceTypes || PARAM_TYPES },
+  });
+  const out = [];
+  const sites = [...bySite.keys()].sort();
+  for (const site of sites) {
+    if (allOff.some((d) => site === d || site.endsWith(`.${d}`))) continue;
+    const names = new Set();
+    for (const d of selfAndParents(site)) for (const n of bySite.get(d) || []) names.add(n);
+    for (const n of global) names.add(n);
+    for (const n of [...names]) if (offAt(n, site)) names.delete(n);
+    const below = [...sites, ...allOff].filter((d) => d.endsWith(`.${site}`));
+    if (names.size) out.push(rule(names, { requestDomains: [site], ...(below.length ? { excludedRequestDomains: below } : {}) }));
+  }
+  if (global.size) {
+    const elsewhere = [...new Set([...sites, ...allOff])].sort();
+    out.push(rule(global, elsewhere.length ? { excludedRequestDomains: elsewhere } : {}));
+  }
+  // shortcut: rules with a path, type or opener condition can still overlap a site rule (Chromium then
+  // picks one); they carry the global names that are never switched off to lose little. Upgrade if
+  // such overlaps show up in practice.
+  const safeGlobal = [...global].filter((n) => !excludedFor.has(n));
+  for (const { condition, names } of complex.values()) {
+    const pages = PARAM_TYPES.some((t) => condition.resourceTypes.includes(t));
+    out.push(rule(new Set([...names, ...(pages ? safeGlobal : [])]), condition));
+  }
+  return { rules: out.map((r, i) => ({ id: firstId + i, ...r })), skipped };
+}

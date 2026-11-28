@@ -55,10 +55,28 @@ export function parseReplace(value) {
   }
 }
 
+/** `$removeparam` value → { all } | { name } | { not } | { regex } | { notRegex }, or null. */
+function parseRemoveparam(value, bare) {
+  if (bare) return { all: true };
+  const negated = value.startsWith("~");
+  const body = negated ? value.slice(1) : value;
+  const m = /^\/(.+)\/([a-z]*)$/.exec(body);
+  if (m) {
+    try {
+      const regex = new RegExp(m[1], m[2].replace("g", "")); // no "g": test() must stay stateless
+      return negated ? { notRegex: regex } : { regex };
+    } catch {
+      return null;
+    }
+  }
+  if (!body || /[\s=&]/.test(body)) return null;
+  return negated ? { not: body } : { name: body };
+}
+
 function parseOptions(text, trusted = false) {
   const types = [];
   const excludedTypes = [];
-  const options = { important: false, matchCase: false, party: null, domain: null, from: null, to: null, replace: null, popup: false, redirect: null, hide: null };
+  const options = { important: false, matchCase: false, party: null, domain: null, from: null, to: null, replace: null, popup: false, redirect: null, hide: null, removeparam: null };
   for (const raw of text.split(",")) {
     const item = raw.trim().toLowerCase();
     if (!item) continue;
@@ -81,6 +99,9 @@ function parseOptions(text, trusted = false) {
       const resource = value.trim().replace(/:-?\d+$/, "");
       if (!resource || resource === "none") return null;
       options.redirect = { resource, rule: key === "redirect-rule" };
+    } else if ((key === "removeparam" || key === "queryprune") && !options.removeparam) {
+      options.removeparam = parseRemoveparam(value.trim(), eq < 0);
+      if (!options.removeparam) return null;
     } else if (key === "replace" && trusted && !options.replace) {
       options.replace = parseReplace(value); // response body rewriting: Firefox only, trusted lists only
       if (!options.replace) return null;
@@ -118,19 +139,22 @@ export function patternToRegExp(pattern, matchCase = false) {
 /** A network filter, or null when it can't be applied faithfully. */
 export function parseNetworkFilter(line, source, exception = false) {
   let pattern = line;
-  let options = { types: [], excludedTypes: [], important: false, matchCase: false, party: null, domain: null, from: null, to: null, replace: null, popup: false, redirect: null, hide: null };
+  let options = { types: [], excludedTypes: [], important: false, matchCase: false, party: null, domain: null, from: null, to: null, replace: null, popup: false, redirect: null, hide: null, removeparam: null };
   // $replace=/a/b/ can itself contain "$": the options start at the first "$" followed by a known-looking option list.
   const replaceAt = line.search(/\$(?:[^$]*,)?replace=\//);
   const dollar = replaceAt > 0 ? replaceAt : line.lastIndexOf("$");
-  if (dollar > 0 && !/^\/.*\/$/.test(line)) {
+  if (dollar >= 0 && !/^\/.*\/$/.test(line)) {
     const parsed = parseOptions(line.slice(dollar + 1), isTrusted(source));
     if (!parsed) return null;
     options = parsed;
     pattern = line.slice(0, dollar);
   }
   pattern = pattern.trim();
+  // "$removeparam=x" alone means every address; it is stored with an empty pattern.
+  if (options.removeparam && (!pattern || pattern === "*")) pattern = "";
+  else if (options.removeparam && /^\/.*\/$/.test(pattern)) return null;
   // Regex filters (/…/) and empty / match-everything patterns are not supported.
-  if (!pattern || pattern === "*" || pattern === "|" || pattern === "||" || /^\/.*\/$/.test(pattern)) return null;
+  if ((!pattern && !options.removeparam) || pattern === "*" || pattern === "|" || pattern === "||" || /^\/.*\/$/.test(pattern)) return null;
   if (pattern.length > 2048 || /\s/.test(pattern)) return null;
   // A bare host name ("ads.example.com$image") means that host, as in uBlock Origin.
   if (/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(pattern) && hasKnownTld(pattern)) pattern = `||${pattern}^`;
@@ -191,7 +215,7 @@ export function parseCosmeticFilter(line, source) {
 export function parseList(text, source, badfilters = badfiltersOf(text)) {
   const out = {
     source, network: [], exceptions: [], hosts: [], replacers: [], cosmetic: [], cosmeticExceptions: [], scriptlets: [], scriptletExceptions: [],
-    popups: [], popupExceptions: [], redirectRules: [], hideExceptions: [], unsupported: 0,
+    popups: [], popupExceptions: [], redirectRules: [], hideExceptions: [], removeparams: [], removeparamExceptions: [], unsupported: 0,
   };
   for (let line of String(text || "").split(/\r?\n/)) {
     line = line.trim();
@@ -214,6 +238,7 @@ export function parseList(text, source, badfilters = badfiltersOf(text)) {
     const exception = line.startsWith("@@");
     const filter = parseNetworkFilter(exception ? line.slice(2) : line, source, exception);
     if (!filter || ((filter.replace || filter.redirect) && exception) || (filter.hide && !exception)) out.unsupported++;
+    else if (filter.removeparam) (exception ? out.removeparamExceptions : out.removeparams).push(filter);
     else if (filter.hide) out.hideExceptions.push(filter);
     else if (filter.popup) (exception ? out.popupExceptions : out.popups).push(filter);
     else if (filter.replace) out.replacers.push(filter);
