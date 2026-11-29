@@ -12,6 +12,10 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      # Store submission steps run only once their keys exist (docs/STORES.md); secrets can't be tested in `if` directly.
+      HAS_AMO_KEYS: ${{ secrets.AMO_JWT_ISSUER != '' }}
+      HAS_CWS_KEYS: ${{ secrets.CWS_REFRESH_TOKEN != '' }}
     defaults:
       run:
         shell: bash # = bash -eo pipefail, so a failing test isn't hidden by tee
@@ -51,6 +55,33 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gh release create "$GITHUB_REF_NAME" --title "PrivaBlock $GITHUB_REF_NAME" --generate-notes dist/*.zip
+      # Store submissions for version tags, as uBlock Origin does: each runs only once its keys are set as repository
+      # secrets (see docs/STORES.md) and only sends the build; reviews happen on the stores' side.
+      - name: Release notes for the stores (tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          node tools/store-notes.mjs "$v" > amo-metadata.json
+          git archive --format=zip -o "$RUNNER_TEMP/privablock-$v-source.zip" "$GITHUB_REF_NAME"
+          echo "VERSION=$v" >> "$GITHUB_ENV"
+      - name: Submit to addons.mozilla.org (tags only)
+        if: startsWith(github.ref, 'refs/tags/v') && env.HAS_AMO_KEYS == 'true'
+        env:
+          AMO_JWT_ISSUER: ${{ secrets.AMO_JWT_ISSUER }}
+          AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+        run: |
+          npx -y web-ext@10.8.0 sign --source-dir dist/firefox --artifacts-dir "$RUNNER_TEMP/amo" --channel listed \
+            --api-key "$AMO_JWT_ISSUER" --api-secret "$AMO_JWT_SECRET" --approval-timeout 0 \
+            --amo-metadata amo-metadata.json --upload-source-code "$RUNNER_TEMP/privablock-$VERSION-source.zip"
+      - name: Submit to the Chrome Web Store (tags only)
+        if: startsWith(github.ref, 'refs/tags/v') && env.HAS_CWS_KEYS == 'true'
+        env:
+          CLIENT_ID: ${{ secrets.CWS_CLIENT_ID }}
+          CLIENT_SECRET: ${{ secrets.CWS_CLIENT_SECRET }}
+          REFRESH_TOKEN: ${{ secrets.CWS_REFRESH_TOKEN }}
+          PUBLISHER_ID: ${{ secrets.CWS_PUBLISHER_ID }}
+          EXTENSION_ID: ${{ secrets.CWS_EXTENSION_ID }}
+        run: npx -y chrome-webstore-upload-cli@4.0.2 --source "dist/privablock-chromium-$VERSION.zip"
       - name: Release fresh Chromium lists (weekly)
         if: env.LISTS_VERSION != ''
         env:

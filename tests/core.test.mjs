@@ -458,3 +458,11 @@ test("report week: writing a new day also drops days older than 7 (even if the r
   addHit(w, "2026-11-29", "a.com", h);
   assert.deepEqual(Object.keys(w), ["2026-11-29"]);
 });
+
+test("store notes: one changelog section, without backticks", async () => {
+  const { releaseNotes } = await import("../tools/store-notes.mjs");
+  const log = "# Changelog\n\n## 3.4.0 — 2026-11-29\n\n- Report `x`\n\n## 3.3.0 — 2026-11-29\n\n- Old\n";
+  assert.equal(releaseNotes(log, "3.4.0"), "- Report x");
+  assert.equal(releaseNotes(log, "3.3.0"), "- Old");
+  assert.equal(releaseNotes(log, "3.4"), "");
+});
