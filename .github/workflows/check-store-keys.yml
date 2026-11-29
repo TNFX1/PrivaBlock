@@ -19,7 +19,9 @@ jobs:
           CWS_EXTENSION_ID: ${{ secrets.CWS_EXTENSION_ID }}
         run: |
           for k in AMO_JWT_ISSUER AMO_JWT_SECRET CWS_CLIENT_ID CWS_CLIENT_SECRET CWS_REFRESH_TOKEN CWS_PUBLISHER_ID CWS_EXTENSION_ID; do
-            v="${!k}"; echo "$k = ${#v} characters"
+            v="${!k}"; t="$(printf '%s' "$v" | tr -d '[:space:]')"
+            echo "$k = ${#v} characters$([ "${#t}" != "${#v}" ] && echo " (has $(( ${#v} - ${#t} )) spaces or line breaks)")"
+            [ "$k" = CWS_CLIENT_ID ] && echo "$k ends with .apps.googleusercontent.com: $(case "$t" in *.apps.googleusercontent.com) echo yes;; *) echo no;; esac)"
           done
       - name: addons.mozilla.org
         env:
