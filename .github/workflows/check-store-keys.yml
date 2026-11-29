@@ -1,0 +1,47 @@
+name: Check store keys
+
+# Run by hand after adding or renewing store keys (docs/STORES.md). Read-only: it signs in to both stores
+# and reads PrivaBlock's own listing; nothing is uploaded or changed.
+on: workflow_dispatch
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: addons.mozilla.org
+        env:
+          ISS: ${{ secrets.AMO_JWT_ISSUER }}
+          SECRET: ${{ secrets.AMO_JWT_SECRET }}
+        run: |
+          node -e '
+            const { createHmac, randomUUID } = require("crypto");
+            const b64 = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
+            const now = Math.floor(Date.now() / 1000);
+            const body = `${b64({ alg: "HS256", typ: "JWT" })}.${b64({ iss: process.env.ISS, jti: randomUUID(), iat: now, exp: now + 60 })}`;
+            const jwt = `${body}.${createHmac("sha256", process.env.SECRET).update(body).digest("base64url")}`;
+            fetch("https://addons.mozilla.org/api/v5/accounts/profile/", { headers: { Authorization: `JWT ${jwt}` } }).then(async (r) => {
+              const j = await r.json().catch(() => ({}));
+              if (!r.ok) { console.log(`::error::AMO answered HTTP ${r.status}: ${j.detail || ""}`); process.exit(1); }
+              console.log(`AMO keys work (account ${j.username ? "found" : "?"})`);
+            });
+          '
+      - name: Chrome Web Store
+        env:
+          CLIENT_ID: ${{ secrets.CWS_CLIENT_ID }}
+          CLIENT_SECRET: ${{ secrets.CWS_CLIENT_SECRET }}
+          REFRESH_TOKEN: ${{ secrets.CWS_REFRESH_TOKEN }}
+          EXTENSION_ID: ${{ secrets.CWS_EXTENSION_ID }}
+          PUBLISHER_ID: ${{ secrets.CWS_PUBLISHER_ID }}
+        run: |
+          node -e '
+            const e = process.env;
+            (async () => {
+              const t = await fetch("https://oauth2.googleapis.com/token", { method: "POST", body: new URLSearchParams({ client_id: e.CLIENT_ID, client_secret: e.CLIENT_SECRET, refresh_token: e.REFRESH_TOKEN, grant_type: "refresh_token" }) });
+              const tj = await t.json();
+              if (!t.ok) { console.log(`::error::Google refused the refresh token: ${tj.error} ${tj.error_description || ""}`); process.exit(1); }
+              const r = await fetch(`https://chromewebstore.googleapis.com/v2/publishers/${e.PUBLISHER_ID}/items/${e.EXTENSION_ID}:fetchStatus`, { headers: { Authorization: `Bearer ${tj.access_token}` } });
+              const j = await r.json().catch(() => ({}));
+              if (!r.ok) { console.log(`::error::Chrome Web Store answered HTTP ${r.status}: ${j.error?.message || ""}`); process.exit(1); }
+              console.log("Chrome Web Store keys work; item status:", JSON.stringify(j).slice(0, 300));
+            })();
+          '
