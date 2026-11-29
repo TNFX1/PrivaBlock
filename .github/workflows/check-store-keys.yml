@@ -26,6 +26,7 @@ jobs:
             });
           '
       - name: Chrome Web Store
+        if: always() # checked even when the AMO keys failed
         env:
           CLIENT_ID: ${{ secrets.CWS_CLIENT_ID }}
           CLIENT_SECRET: ${{ secrets.CWS_CLIENT_SECRET }}
