@@ -40,7 +40,7 @@ export function filterToRule(f) {
     const d = asciiDomain(f.requestDomain);
     if (!d) return null;
     condition.requestDomains = [d];
-  } else {
+  } else if (f.pattern !== "*") { // "*" ($denyallow filters): no urlFilter = every address
     if (!/^[\x20-\x7e]+$/.test(f.pattern) || f.pattern.startsWith("||*")) return null;
     condition.urlFilter = f.pattern;
   }
@@ -68,6 +68,14 @@ export function filterToRule(f) {
     if (inc.length) condition.requestDomains = [...(condition.requestDomains || []), ...inc];
     if (exc.length) condition.excludedRequestDomains = exc;
   }
+  if (f.denyallow) {
+    const exc = asciiDomains(f.denyallow);
+    if (!exc || condition.requestDomains) return null;
+    condition.excludedRequestDomains = [...(condition.excludedRequestDomains || []), ...exc];
+  }
+  if (f.method?.include.length) condition.requestMethods = f.method.include;
+  if (f.method?.exclude.length) condition.excludedRequestMethods = f.method.exclude;
+  if (!Object.keys(condition).some((k) => ["urlFilter", "requestDomains", "initiatorDomains", "resourceTypes"].includes(k))) return null; // too broad
   const allow = f.exception;
   return {
     priority: allow ? PRIORITY.allow : f.important ? PRIORITY.important : file ? PRIORITY.redirect : PRIORITY.block,

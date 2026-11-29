@@ -10,6 +10,7 @@ import { loadSettings, pickerFilter, withFilter, backupOf, backupValues } from "
 import { parseScriptletCall, scriptletData, scriptletShards, hostMatches } from "../src/core/scriptlets.js";
 import { parseProcedural, isProcedural } from "../src/core/procedural.js";
 import { parseCosmeticFilter } from "../src/core/filters.js";
+import { urlSkip } from "../src/core/urlskip.js";
 
 const engineFor = (text) => {
   const e = new Engine();
@@ -333,4 +334,87 @@ test("removeparam to DNR: one rule per request, global names folded in", () => {
 
 test("AdGuard URL Tracking is on in every profile", () => {
   for (const profile of Object.keys(PROFILES)) assert.ok(enabledLists(profile).includes("adguardUrlTracking"), profile);
+});
+
+test("urlSkip steps", () => {
+  const b64 = btoa("https://shop.example/item?a=1");
+  assert.equal(urlSkip("https://t.co/r?url=https%3A%2F%2Fa.example%2Fx", false, ["?url"]), "https://a.example/x");
+  assert.equal(urlSkip(`https://t.co/r?u=${b64}`, false, ["?u", "-base64"]), "https://shop.example/item?a=1");
+  assert.equal(urlSkip(`https://t.co/r?u=${b64.replace(/\+/g, "-").replace(/\//g, "_")}`, false, ["?u", "-safebase64"]), "https://shop.example/item?a=1");
+  assert.equal(urlSkip("https://t.co/r#https://a.example/", false, ["#"]), "https://a.example/");
+  assert.equal(urlSkip("https://t.co/r?a.example/p=", false, ["&1", "+https"]), "https://a.example/p");
+  assert.equal(urlSkip("https://m.example/CL0/https:%2F%2Fa.example%2Fz/1/ab-12/", false, ["/\\/CL0\\/(http.*?)\\/\\d\\/[a-f0-9-]+\\//", "-uricomponent"]), "https://a.example/z");
+  assert.equal(urlSkip("https://t.co/r?url=javascript:alert(1)", false, ["?url"]), undefined); // only http(s)
+  assert.equal(urlSkip("https://t.co/r?x=1", false, ["?url"]), undefined);
+  assert.equal(urlSkip("https://t.co/r?url=https://a.example/", true, ["?url"]), undefined);
+  assert.equal(urlSkip("https://t.co/r?url=https://a.example/", true, ["?url", "-blocked"]), "https://a.example/");
+  assert.equal(urlSkip("https://t.co/r?url=https://a.example/", false, ["?url", "-nope"]), undefined);
+});
+
+test("$urlskip: top-level navigations only, exceptions win", () => {
+  const e = engineFor([
+    "||out.example/go^$urlskip=?to,doc",
+    "||wattpad.com/et*^l=http$doc,urlskip=?l",
+    "@@||out.example/go?keep$urlskip",
+  ].join("\n"));
+  assert.equal(e.skipUrl({ url: "https://out.example/go?to=https%3A%2F%2Fdest.example%2F" }), "https://dest.example/");
+  assert.equal(e.skipUrl({ url: "https://www.wattpad.com/et?x=1&l=https://dest.example/a" }), "https://dest.example/a");
+  assert.equal(e.skipUrl({ url: "https://out.example/go?keep&to=https://dest.example/" }), null);
+  assert.equal(e.skipUrl({ url: "https://other.example/go?to=https://dest.example/" }), null);
+  assert.equal(e.match(req("https://out.example/go?to=x", "a.com")).block, false); // not a block filter
+});
+
+test("$denyallow, $method and $all", () => {
+  const e = engineFor([
+    "*$script,3p,denyallow=cdn.example|static.example,domain=site.example",
+    "||api.example/collect$xhr,method=post",
+    "||pop.example^$all",
+  ].join("\n"));
+  assert.equal(e.match(req("https://evil.example/a.js", "site.example")).block, true);
+  assert.equal(e.match(req("https://x.cdn.example/a.js", "site.example")).block, false);
+  assert.equal(e.match(req("https://evil.example/a.js", "other.example")).block, false);
+  const post = { ...req("https://api.example/collect", "a.example", "xmlhttprequest"), method: "POST" };
+  assert.equal(e.match(post).block, true);
+  assert.equal(e.match({ ...post, method: "GET" }).block, false);
+  assert.equal(e.match(req("https://pop.example/i.png", "a.example", "image")).block, true);
+  assert.ok(e.popupBlocked({ url: "https://pop.example/land", pageHost: "a.example" }));
+  assert.equal(parseNetworkFilter("$xhr,method=bogus", "t"), null);
+  assert.equal(parseNetworkFilter("*$script,denyallow=~a.com", "t"), null);
+});
+
+test("$denyallow and $method to DNR", () => {
+  const deny = filterToRule(parseNetworkFilter("*$script,3p,denyallow=cdn.example,domain=site.example", "t"));
+  assert.equal(deny.condition.urlFilter, undefined);
+  assert.deepEqual(deny.condition.excludedRequestDomains, ["cdn.example"]);
+  assert.deepEqual(deny.condition.initiatorDomains, ["site.example"]);
+  const post = filterToRule(parseNetworkFilter("||api.example/c$xhr,method=post|~get", "t"));
+  assert.deepEqual([post.condition.requestMethods, post.condition.excludedRequestMethods], [["post"], ["get"]]);
+});
+
+test("site.* hosts (uBO entities) match the site under any public suffix", () => {
+  const e = engineFor([
+    "hdfilmcehennemi.*##.money-wrapper",
+    "hdfilmcehennemi.*##body:style(padding-top: 0 !important;)",
+    "hdfilmcehennemi.*##+js(set-constant, isFirstLoad, false)",
+    "||hdfilmcehennemi.*/ads/$domain=hdfilmcehennemi.*",
+    "~hdfilmcehennemi.*##.generic-x",
+    "##.generic-x",
+  ].join("\n"));
+  for (const host of ["www.hdfilmcehennemi.nl", "hdfilmcehennemi.com.tr"]) {
+    assert.deepEqual(e.cosmeticFor(host), [".money-wrapper"], host);
+    assert.equal(e.proceduralFor(host).length, 1);
+    assert.deepEqual(e.scriptletsFor(host), [["set-constant", "isFirstLoad", "false"]]);
+    assert.equal(e.match(req(`https://${host}/ads/x.js`, host)).block, true);
+  }
+  assert.deepEqual(e.cosmeticFor("hdfilmcehennemi.nl.example.com"), []);
+  assert.deepEqual(e.cosmeticFor("nothdfilmcehennemi.nl"), []);
+  assert.equal(e.match(req("https://www.hdfilmcehennemi.nl/ads/x.js", "other.com")).block, false);
+});
+
+test("site.* scriptlets: their own shard runs on every page and picks the host", () => {
+  const { scriptlets, scriptletExceptions } = parseList("hdfilmcehennemi.*##+js(nobab)\nexample.com##+js(nofab)", "t");
+  const shards = scriptletShards(scriptletData(scriptlets, scriptletExceptions));
+  assert.deepEqual(shards.map((s) => s.matches), [["*://*.example.com/*"], ["http://*/*", "https://*/*"]]);
+  assert.deepEqual(Object.keys(shards[1].data.h), ["hdfilmcehennemi.*"]);
+  assert.equal(filterToRule(parseNetworkFilter("||ads.example^$domain=hdfilmcehennemi.*", "t")), null); // DNR has no wildcard domains
 });

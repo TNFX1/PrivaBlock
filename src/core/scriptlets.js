@@ -38,6 +38,13 @@ const NAMES = {
   "prevent-bab": ["nobab", "bab-defuser"],
   "prevent-fab": ["nofab", "prevent-fab-3.2.0", "fuckadblock.js-3.2.0"],
   "popads-dummy": [],
+  "href-sanitizer": ["urlskip"],
+  "set-attr": [],
+  "set-cookie-reload": [],
+  "m3u-prune": [],
+  "xml-prune": [],
+  "prevent-refresh": ["refresh-defuser"],
+  "no-requestAnimationFrame-if": ["norafif", "prevent-requestAnimationFrame", "requestAnimationFrame-defuser"],
 };
 // Only from trusted lists (see lists.js): they rewrite what the page receives or runs.
 const TRUSTED_NAMES = {
@@ -49,6 +56,12 @@ const TRUSTED_NAMES = {
   "trusted-edit-inbound-object": [],
   "trusted-prevent-dom-bypass": [],
   "replace-node-text": ["rpnt", "trusted-replace-node-text", "trusted-rpnt"],
+  "trusted-set-attr": [],
+  "trusted-set-cookie": [],
+  "trusted-set-cookie-reload": [],
+  "trusted-replace-argument": ["trusted-ra"],
+  "trusted-replace-outbound-text": [],
+  "trusted-prevent-fetch": [],
 };
 const CANONICAL = new Map();
 const TRUSTED = new Set();
@@ -148,22 +161,25 @@ export function hostMatches(hosts) {
 export function scriptletShards(data, maxBytes = 48_000) {
   const shards = [];
   let current = null;
-  for (const host of Object.keys(data.h).sort()) {
+  const hosts = Object.keys(data.h).sort();
+  // `site.*` hosts have no match pattern: they go last, into shards that run on every page.
+  for (const host of [...hosts.filter((h) => !h.endsWith(".*")), ...hosts.filter((h) => h.endsWith(".*"))]) {
+    if (current && current.entity !== host.endsWith(".*")) current = null;
     const size = host.length + JSON.stringify(data.h[host]).length + 4;
     if (!current || (current.size + size > maxBytes && current.hosts.length)) {
-      current = { hosts: [], size: 0 };
+      current = { hosts: [], size: 0, entity: host.endsWith(".*") };
       shards.push(current);
     }
     current.hosts.push(host);
     current.size += size;
   }
-  return shards.map(({ hosts }) => {
+  return shards.map(({ hosts, entity }) => {
     const h = {};
     const x = {};
     for (const host of hosts) h[host] = data.h[host];
-    // exceptions for these hosts and their parents
-    for (const [host, keys] of Object.entries(data.x)) if (hosts.some((d) => d === host || d.endsWith(`.${host}`) || host.endsWith(`.${d}`))) x[host] = keys;
-    return { data: { h, x, g: data.g }, matches: hostMatches(hosts) };
+    // exceptions for these hosts and their parents (an entity shard can run anywhere: all of them)
+    for (const [host, keys] of Object.entries(data.x)) if (entity || hosts.some((d) => d === host || d.endsWith(`.${host}`) || host.endsWith(`.${d}`))) x[host] = keys;
+    return { data: { h, x, g: data.g }, matches: entity ? ["http://*/*", "https://*/*"] : hostMatches(hosts) };
   }).filter((s) => s.matches.length);
 }
 
@@ -182,7 +198,16 @@ export function handoff(data) {
   if (!host || !document.documentElement) return;
   const parents = [];
   for (let h = host; h; h = h.includes(".") ? h.slice(h.indexOf(".") + 1) : "") parents.push(h);
-  const under = (d) => host === d || host.endsWith(`.${d}`);
+  // `site.*` keys. shortcut: the public suffix is taken as the last one or two labels (no suffix list in
+  // the page), so "www.*" can match too; the background's engine uses the real list.
+  const labels = host.split(".");
+  const entities = [];
+  for (let s = 1; s <= 2 && s < labels.length; s++) {
+    const rest = labels.slice(0, -s);
+    for (let i = 0; i < rest.length; i++) entities.push(`${rest.slice(i).join(".")}.*`);
+  }
+  parents.push(...new Set(entities));
+  const under = (d) => (d.endsWith(".*") ? entities.includes(d) : host === d || host.endsWith(`.${d}`));
   const excepted = new Set(data.g || []);
   for (const p of parents) for (const k of (data.x && data.x[p]) || []) excepted.add(k);
   if (excepted.has("")) return;

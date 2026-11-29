@@ -50,9 +50,23 @@ export function sameSite(a, b) {
   return siteOf(a) === siteOf(b);
 }
 
-/** True when `host` is `domain` or one of its subdomains. */
+/**
+ * The entity forms (uBO `site.*`: the site name with any public suffix) that match `host`:
+ * "www.site.co.uk" → ["www.site.*", "site.*"].
+ */
+export function entitiesOf(value) {
+  const host = normalizeHost(value);
+  if (!host || IP.test(host) || !host.includes(".")) return [];
+  const suffix = publicSuffix(host);
+  if (suffix === host) return [];
+  const rest = host.slice(0, -suffix.length - 1).split(".");
+  return rest.map((_, i) => `${rest.slice(i).join(".")}.*`);
+}
+
+/** True when `host` is `domain` or one of its subdomains; `site.*` matches the site under any public suffix. */
 export function domainMatches(host, domain) {
   host = normalizeHost(host);
   domain = normalizeHost(domain);
+  if (domain.endsWith(".*")) return entitiesOf(host).includes(domain);
   return !!domain && (host === domain || host.endsWith(`.${domain}`));
 }

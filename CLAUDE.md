@@ -1,6 +1,6 @@
 # PrivaBlock
 
-Ad and tracker blocker for Firefox and Chromium browsers (MPL-2.0). Current release: 3.2.0 (tag `v3.2.0`, GitHub release with both zips; Firefox build on AMO). Changes are listed in `docs/CHANGELOG.md`.
+Ad and tracker blocker for Firefox and Chromium browsers (MPL-2.0). Current release: 3.3.0 (tag `v3.3.0`, GitHub release with both zips; Firefox build on AMO). Changes are listed in `docs/CHANGELOG.md`.
 
 ## Layout
 
@@ -8,7 +8,7 @@ Ad and tracker blocker for Firefox and Chromium browsers (MPL-2.0). Current rele
 - `src/firefox/`: MV2, blocking `webRequest`, persistent background page
 - `src/chromium/`: MV3, declarativeNetRequest. Lists are compiled into static rulesets at build time. User filters, custom lists and per-site disable become dynamic rules.
 - `src/content/`: cosmetic filtering (`content.js`), procedural filters (`procedural.js`, same isolated world), scriptlets (`scriptlets-main.js`, world MAIN; the calls reach it through a `data-privablock-sl` attribute + event from the isolated-world handoff in `src/core/scriptlets.js`), element picker (`picker.js`, injected on demand; the background builds the `host##selector` rule from the sender's URL).
-- Scriptlet delivery: Firefox registers handoff code per shard of hosts with `contentScripts.register`; Chromium registers `scriptlets/<list>-<n>.js` (built by `tools/build.mjs`) with `scripting.registerContentScripts`. Chromium user filters/custom lists send their scriptlets with the `getCosmetic` reply (late). Only names in `src/core/scriptlets.js` are parsed; `trusted-*` is never.
+- Scriptlet delivery: Firefox registers handoff code per shard of hosts with `contentScripts.register`; Chromium registers `scriptlets/<list>-<n>.js` (built by `tools/build.mjs`) with `scripting.registerContentScripts`. Chromium user filters/custom lists send their scriptlets with the `getCosmetic` reply (late). Only names in `src/core/scriptlets.js` are parsed; `trusted-*` only from lists marked `trusted` (uBO's own). Hosts written `site.*` (uBO entities) have no match pattern: their calls go into separate shards that run on every page, and the handoff picks them by guessing the public suffix as the last one or two labels.
 - `src/ui/`: popup, settings and logger pages. The popup is a blue field with the page's blocked count and a row of white quills (one per blocked request, at most 23), then (Firefox only) today's total. Ads and trackers are not shown separately. On Chromium the toolbar number is the browser's automatic action count. Settings is a page with a sidebar (Protection, Lists, My filters, Sites, About), one section shown at a time by URL hash. English and Turkish (`src/_locales`), same look as PrivaVault (IBM Plex, light and dark themes).
 - `src/icons/`: `icon.svg` is the source of truth. The PNGs (16/32/48/96/128 px, plus unused `-off` variants) are rendered from it with `rsvg-convert`.
 - `src/lists/`: lists shipped inside the extension (`fixes.txt` = list `privablockFixes`: narrow exceptions and fixes for what other lists break or miss, each with a comment). Catalog entries with a `url` starting with `/` are read from here by the build and, on Firefox, fetched from the package (never cached).

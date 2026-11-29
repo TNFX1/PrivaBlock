@@ -25,3 +25,11 @@ $removeparam=utm_term
 $removeparam=utm_content
 ! YouTube share links carry "si" (who shared it with whom) on youtube.com too, not only youtu.be.
 ||youtube.com^$removeparam=si
+
+! hdfilmcehennemi (domain changes often, hence site.*): its own ad slots above/below the player switch on
+! after 15 minutes watched (localStorage totalPlayTime = 900). Also in AdGuard Turkish, which is off
+! when the browser isn't in Turkish.
+hdfilmcehennemi.*##+js(set-local-storage-item, /^totalPlayTime/, $remove$)
+hdfilmcehennemi.*##.money-wrapper
+hdfilmcehennemi.*##.money-text
+hdfilmcehennemi.*##body:style(padding-top: 0 !important;)

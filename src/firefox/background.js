@@ -161,8 +161,13 @@ function onBeforeRequest(d) {
   const type = RESOURCE_TYPES.has(TYPE_FROM_FIREFOX[d.type] || d.type) ? TYPE_FROM_FIREFOX[d.type] || d.type : "other";
   // $removeparam: load the address without its tracking parameters (the cleaned one has none left).
   const clean = engine.cleanUrl({ url: d.url, pageHost, type });
-  if (d.type === "main_frame") return clean ? { redirectUrl: clean } : {};
-  const { block, filter } = engine.match({ url: d.url, requestHost, pageHost, type });
+  if (d.type === "main_frame") {
+    // $urlskip: go straight to the real destination of a tracking redirect link.
+    const skip = engine.skipUrl({ url: d.url, pageHost: hostOf(d.originUrl || "") || requestHost });
+    if (skip) return { redirectUrl: skip };
+    return clean ? { redirectUrl: clean } : {};
+  }
+  const { block, filter } = engine.match({ url: d.url, requestHost, pageHost, type, method: d.method || "" });
   if (state.loggerPorts.has(d.tabId)) log(d.tabId, { action: block ? "block" : "allow", type, url: d.url, filter, pageHost, requestHost });
   if (!block) {
     if (clean) return { redirectUrl: clean };

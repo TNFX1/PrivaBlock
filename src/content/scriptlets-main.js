@@ -513,7 +513,7 @@
         details = { url: req ? req.url : String(input), method: (init?.method || req?.method || "GET").toUpperCase() };
       } catch {}
       if (!test(details)) return promise;
-      return promise.then((res) => res.clone().text().then((text) => {
+      return promise.then((res) => /^(?:video|audio|image|font)\/|octet-stream/.test(res.headers.get("content-type") || "") ? res : res.clone().text().then((text) => {
         const out = edit(text);
         if (out === text) return res;
         const copy = new Response(out, { status: res.status, statusText: res.statusText, headers: res.headers });
@@ -813,18 +813,7 @@
     },
 
     "no-fetch-if"(props = "", body = "") {
-      const test = requestTest(props);
-      if (!test) return;
-      const text = body === "emptyObj" ? "{}" : body === "emptyArr" ? "[]" : "";
-      wrap(win, "fetch", (original) => function (input, init = {}) {
-        let details = {};
-        try {
-          const req = input instanceof Request ? input : null;
-          details = { url: req ? req.url : String(input), method: (init.method || req?.method || "GET").toUpperCase() };
-        } catch {}
-        if (test(details)) return Promise.resolve(new Response(text, { status: 200, statusText: "OK" }));
-        return original.call(this, input, init);
-      });
+      fakeFetch(props, fakeBody(body, false));
     },
 
     "no-xhr-if"(props = "") {
@@ -961,11 +950,212 @@
     },
 
     "set-cookie"(name = "", value = "", path = "") {
-      if (!/^[\w.-]+$/.test(name) || !STORE_VALUES.test(value)) return;
-      const current = document.cookie.split(/;\s*/).find((c) => c.startsWith(`${name}=`));
-      if (current === `${name}=${value}`) return;
-      const where = path === "none" ? "" : `; path=${path === "/" || !path ? "/" : path}`;
-      document.cookie = `${name}=${encodeURIComponent(value)}${where}; max-age=31536000; SameSite=Lax`;
+      if (/^[\w.-]+$/.test(name) && STORE_VALUES.test(value)) writeCookie(name, encodeURIComponent(value), { path });
+    },
+
+    "set-cookie-reload"(name = "", value = "", path = "") {
+      if (/^[\w.-]+$/.test(name) && STORE_VALUES.test(value) && writeCookie(name, encodeURIComponent(value), { path })) reloadIfStuck(name);
+    },
+
+    "trusted-set-cookie"(name = "", value = "", expires = "", path = "", ...rest) {
+      trustedCookie(name, value, expires, path, rest);
+    },
+
+    "trusted-set-cookie-reload"(name = "", value = "", expires = "", path = "", ...rest) {
+      if (trustedCookie(name, value, expires, path, rest)) reloadIfStuck(name);
+    },
+
+    "set-attr"(selector = "", attr = "", value = "") {
+      setAttr(selector, attr, value, false);
+    },
+
+    "trusted-set-attr"(selector = "", attr = "", value = "") {
+      setAttr(selector, attr, value, true);
+    },
+
+    // Links that pass through a redirector get their real destination back: from the link text, an
+    // attribute ("[data-url]"), or urlskip steps over the href ("?u -base64").
+    "href-sanitizer"(selector = "", source = "") {
+      if (!selector) return;
+      const from = source || "text";
+      const extract = (a) => {
+        if (/^\[.*\]$/.test(from)) return a.getAttribute(from.slice(1, -1).trim()) || "";
+        if (from === "text") return a.textContent.replace(/^[^\x21-\x7e]+|[^\x21-\x7e]+$/g, "");
+        return urlSkip(a.href, from.replace(/(\S)\?/g, "$1 ?").split(/\s+/).filter(Boolean)) || "";
+      };
+      const valid = (text) => {
+        if (!text || /[\x00-\x20\x7f]/.test(text)) return "";
+        try {
+          const u = new URL(text, document.location.href);
+          return u.protocol === "https:" || u.protocol === "http:" ? u.href : "";
+        } catch {
+          return "";
+        }
+      };
+      watchDom(() => {
+        for (const a of document.querySelectorAll(selector)) {
+          if (a.localName !== "a" || !a.hasAttribute("href")) continue;
+          const to = valid(extract(a));
+          if (to && to !== a.getAttribute("href")) a.setAttribute("href", to);
+        }
+      });
+    },
+
+    // Calls to `chain` get argument `pos` (or `this`) replaced: a constant, json:<value>, or repl:/re/to/flags.
+    "trusted-replace-argument"(chain = "", pos = "", raw = "", ...rest) {
+      const { condition = "" } = varargs(rest);
+      const at = pos === "this" ? pos : Number(pos);
+      const target = owned(chain);
+      if (!target || (at !== "this" && !Number.isInteger(at))) return;
+      let value;
+      let repl = null;
+      if (raw.startsWith("repl:")) {
+        repl = replArg(raw.slice(5));
+        if (!repl) return;
+      } else if (raw.startsWith("json:")) {
+        try {
+          value = nativeParse(raw.slice(5));
+        } catch {
+          return;
+        }
+      } else if (raw.startsWith("{")) {
+        try {
+          value = nativeParse(raw).value; // older form: {"value": …}
+        } catch {
+          return;
+        }
+      } else {
+        value = constant(raw);
+        if (value === NONE) return;
+      }
+      const match = condition ? needle(condition) : () => true;
+      wrap(target.owner, target.name, (original) => function (...args) {
+        const k = at === "this" ? -1 : at < 0 ? args.length + at : at;
+        const current = k < 0 ? this : args[k];
+        if (!match(current)) return original.apply(this, args);
+        const next = repl ? String(current).replace(repl.re, repl.to) : value;
+        if (k < 0) return original.apply(next, args);
+        args[k] = next;
+        return original.apply(this, args);
+      });
+    },
+
+    // The string `chain` returns has `find` replaced (once for plain text, as the flags say for /re/).
+    "trusted-replace-outbound-text"(chain = "", find = "", replacement = "", ...rest) {
+      const { condition = "", encoding = "" } = varargs(rest);
+      const target = owned(chain);
+      const re = replacePattern(find);
+      if (!target || re === null || encoding) return; // base64-encoded outputs: not supported
+      const gate = condition ? needle(condition) : null;
+      wrap(target.owner, target.name, (original) => function (...args) {
+        const out = original.apply(this, args);
+        if (typeof out !== "string" || (gate && !gate(out))) return out;
+        return out.replace(re, replacement);
+      });
+    },
+
+    // HLS playlists: lines matching `find` go, with the #EXTINF line that belongs to a matching segment URL.
+    "m3u-prune"(find = "", url = "") {
+      const m = /^\/(.+)\/([imsu]*)$/.exec(find);
+      let re;
+      try {
+        re = m ? new RegExp(m[1], m[2]) : new RegExp(find.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+      } catch {
+        return;
+      }
+      if (!find) return;
+      const multiline = re.flags.includes("s") || /\\n|\[\\s\\S\]/.test(re.source);
+      const prune = (text) => {
+        if (!/^\s*#EXTM3U/.test(text)) return text;
+        if (multiline) {
+          // a match that spans lines takes the whole lines it touches, and the #EXTINF line above them
+          const all = new RegExp(re.source, `${re.flags.replace("g", "")}g`);
+          let out = "";
+          let last = 0;
+          for (const hit of text.matchAll(all)) {
+            if (!hit[0]) break;
+            let start = text.lastIndexOf("\n", hit.index - 1) + 1;
+            const above = text.lastIndexOf("\n", start - 2) + 1;
+            if (start > 0 && text.startsWith("#EXTINF", above)) start = above;
+            const nl = text.indexOf("\n", hit.index + hit[0].length - 1);
+            if (start < last) continue;
+            out += text.slice(last, start);
+            last = nl < 0 ? text.length : nl + 1;
+          }
+          return out + text.slice(last);
+        }
+        const out = [];
+        const lines = text.split("\n");
+        for (let i = 0; i < lines.length; i++) {
+          const line = lines[i];
+          if (!re.test(line)) {
+            out.push(line);
+            continue;
+          }
+          if (line.startsWith("#EXTINF") && lines[i + 1] && !lines[i + 1].startsWith("#")) i++;
+          else if (!line.startsWith("#") && out.length && out[out.length - 1].startsWith("#EXTINF")) out.pop();
+        }
+        return out.join("\n");
+      };
+      editFetch({ propsToMatch: url }, prune);
+      editXhr({ propsToMatch: url }, prune);
+    },
+
+    // XML responses (VAST, VMAP, DASH manifests): nodes matching a CSS selector or xpath(…) are removed.
+    "xml-prune"(selector = "", check = "", url = "") {
+      if (!selector) return;
+      const xp = /^xpath\(([\s\S]+)\)$/.exec(selector);
+      const prune = (text) => {
+        if (!/^\s*</.test(text)) return text;
+        try {
+          const doc = new win.DOMParser().parseFromString(text, "text/xml");
+          if (doc.querySelector("parsererror") || (check && !doc.querySelector(check))) return text;
+          const nodes = [];
+          if (xp) {
+            const r = doc.evaluate(xp[1], doc, null, win.XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null);
+            for (let i = 0; i < r.snapshotLength; i++) nodes.push(r.snapshotItem(i));
+          } else nodes.push(...doc.querySelectorAll(selector));
+          if (!nodes.length) return text;
+          for (const n of nodes) {
+            if (n.nodeType === 2) n.ownerElement?.removeAttribute(n.name);
+            else n.remove();
+          }
+          return new win.XMLSerializer().serializeToString(doc);
+        } catch {
+          return text;
+        }
+      };
+      editFetch({ propsToMatch: url }, prune);
+      editXhr({ propsToMatch: url }, prune);
+    },
+
+    // <meta http-equiv="refresh"> redirects: the page stops just before the refresh fires.
+    "prevent-refresh"(delay = "") {
+      const defuse = () => {
+        const meta = document.querySelector('meta[http-equiv="refresh" i][content]');
+        if (!meta) return;
+        const s = delay !== "" ? Number(delay) : parseFloat(meta.getAttribute("content"));
+        setTimeout(() => win.stop(), Math.max(0, (Number.isFinite(s) ? s : 0) * 1000 - 100));
+      };
+      if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", defuse, { once: true });
+      else defuse();
+    },
+
+    "no-requestAnimationFrame-if"(text = "") {
+      const match = needle(text);
+      wrap(win, "requestAnimationFrame", (original) => function (fn, ...rest) {
+        return original.call(this, match(fn) ? () => {} : fn, ...rest);
+      });
+    },
+
+    "trusted-prevent-fetch"(props = "", body = "", init = "") {
+      let headers;
+      try {
+        headers = init ? nativeParse(init).headers : undefined;
+      } catch {
+        return;
+      }
+      fakeFetch(props, fakeBody(body, true), headers);
     },
 
     "remove-cookie"(text) {
@@ -1020,10 +1210,144 @@
   function setStorage(area, key, value = "") {
     if (!key) return;
     try {
-      if (value === "$remove$") win[area].removeItem(key);
+      if (value === "$remove$") {
+        // "/re/" removes every matching key (as uBO)
+        const re = /^\/(.+)\/([imsu]*)$/.exec(key);
+        if (!re) return win[area].removeItem(key);
+        const match = new RegExp(re[1], re[2]);
+        for (const k of Object.keys(win[area])) if (match.test(k)) win[area].removeItem(k);
+      }
       else if (value === "emptyArr" || value === "emptyObj") win[area].setItem(key, value === "emptyArr" ? "[]" : "{}");
       else if (STORE_VALUES.test(value) || ["undefined", "null"].includes(value)) win[area].setItem(key, value);
     } catch {}
+  }
+
+  /** A no-fetch-if response body: the uBO keywords, "length:n" (or n-m) filler, or (trusted) any text. */
+  function fakeBody(body, trusted) {
+    const words = { "": "", emptyObj: "{}", emptyArr: "[]", emptyStr: "", true: "true", false: "false" };
+    if (body in words) return words[body];
+    const len = /^length:(\d+)(?:-(\d+))?$/.exec(body);
+    if (len) {
+      const min = Number(len[1]);
+      const max = Math.max(min, Number(len[2] || min));
+      return "x".repeat(Math.min(500000, min + Math.floor(Math.random() * (max - min + 1))));
+    }
+    return trusted ? body : "";
+  }
+
+  /** Answer matching fetch() calls with `text`, without touching the network. */
+  function fakeFetch(props, text, headers) {
+    const test = requestTest(props);
+    if (!test) return;
+    wrap(win, "fetch", (original) => function (input, init = {}) {
+      let details = {};
+      try {
+        const req = input instanceof Request ? input : null;
+        details = { url: req ? req.url : String(input), method: (init?.method || req?.method || "GET").toUpperCase() };
+      } catch {}
+      if (test(details)) return Promise.resolve(new Response(text, { status: 200, statusText: "OK", headers }));
+      return original.apply(this, arguments);
+    });
+  }
+
+  /** "a.b.c" → { owner: a.b, name: "c" } as it is now, or null. */
+  function owned(chain) {
+    const parts = String(chain).split(".");
+    const name = parts.pop();
+    let owner = win;
+    for (const p of parts) owner = owner?.[p];
+    return name && (typeof owner === "object" || typeof owner === "function") && owner ? { owner, name } : null;
+  }
+
+  /** "/re/to/flags" ("\/" inside) → { re, to }, or null. */
+  function replArg(text) {
+    const m = /^\/((?:\\\/|[^/])+)\/((?:\\\/|[^/])*)\/([gimsu]*)$/.exec(text);
+    if (!m) return null;
+    try {
+      return { re: new RegExp(m[1].replace(/\\\//g, "/"), m[3]), to: m[2].replace(/\\\//g, "/") };
+    } catch {
+      return null;
+    }
+  }
+
+  /** The current value of cookie `name`, or null. */
+  function readCookie(name) {
+    for (const c of document.cookie.split(/;\s*/)) if (c.slice(0, c.indexOf("=") >>> 0) === name) return c.slice(name.length + 1);
+    return null;
+  }
+
+  /** Write a cookie unless it already has that value; true when written. */
+  function writeCookie(name, value, { path = "", expires = "max-age=31536000", domain = "" } = {}) {
+    if (readCookie(name) === value) return false;
+    const where = path === "none" ? "" : `; path=${!path || path === "/" ? "/" : path}`;
+    document.cookie = `${name}=${value}${where}${expires ? `; ${expires}` : ""}${domain ? `; domain=${domain}` : ""}; SameSite=Lax`;
+    return true;
+  }
+
+  /** trusted-set-cookie: any value ($now$, $currentDate$, $currentISODate$), expiry in seconds / 1day / 1year. */
+  function trustedCookie(name, value, expires, path, rest) {
+    if (!/^[^\s;=,]+$/.test(name) || /[;\r\n]/.test(value)) return false;
+    const v = value === "$now$" ? String(Date.now()) : value === "$currentDate$" ? new Date().toUTCString() : value === "$currentISODate$" ? new Date().toISOString() : value;
+    const secs = expires === "1day" ? 86400 : expires === "1year" ? 31536000 : Number(expires);
+    const { domain = "" } = varargs(rest);
+    const host = location.hostname;
+    if (domain && !(host === domain.replace(/^\./, "") || host.endsWith(domain.startsWith(".") ? domain : `.${domain}`))) return false;
+    return writeCookie(name, v, { path, domain, expires: expires === "" ? "" : Number.isFinite(secs) ? `max-age=${secs}` : "" });
+  }
+
+  /** After a *-reload cookie write: reload once the cookie really holds (a refused cookie would loop). */
+  function reloadIfStuck(name) {
+    if (readCookie(name) !== null) location.reload();
+  }
+
+  /** set-attr: safe values only (empty, true/false, small integers, or "[other-attr]" to copy); trusted any. */
+  function setAttr(selector, attr, value, trusted) {
+    if (!selector || !/^[\w-]+$/.test(attr) || /^on/i.test(attr)) return;
+    const copy = /^\[([\w-]+)\]$/.exec(value)?.[1];
+    if (!trusted && !copy && !/^(?:|true|false|-?\d{1,5})$/.test(value)) return;
+    watchDom(() => {
+      for (const el of document.querySelectorAll(selector)) {
+        const v = copy ? el.getAttribute(copy) : value;
+        if (v !== null && el.getAttribute(attr) !== v) el.setAttribute(attr, v);
+      }
+    }, true);
+  }
+
+  // Copy of src/core/urlskip.js (this file can't import); keep both in step.
+  function urlSkip(url, steps) {
+    let out = url;
+    try {
+      for (const step of steps) {
+        if (step === "#") {
+          const at = out.indexOf("#");
+          out = at < 0 ? "" : out.slice(at + 1);
+        } else if (step === "+https") {
+          const rest = out.replace(/^https?:\/\//, "");
+          if (/^[\w-]+:\/\//.test(rest)) return undefined;
+          out = `https://${rest}`;
+        } else if (step === "-base64") out = atob(out);
+        else if (step === "-safebase64") out = atob(out.replace(/-/g, "+").replace(/_/g, "/"));
+        else if (step === "-uricomponent") out = decodeURIComponent(out);
+        else if (step === "-blocked") continue;
+        else if (step.startsWith("?") && step.length > 1) {
+          const value = new URL(out).searchParams.get(step.slice(1));
+          if (value === null) return undefined;
+          out = value.replace(/ /g, "%20");
+        } else if (/^&\d+$/.test(step)) {
+          const name = [...new URL(out).searchParams.keys()][Number(step.slice(1)) - 1];
+          if (name === undefined) return undefined;
+          out = name;
+        } else if (step.length > 2 && step.startsWith("/") && step.endsWith("/")) {
+          const m = new RegExp(step.slice(1, -1)).exec(out);
+          if (!m || m[1] === undefined) return undefined;
+          out = m[1];
+        } else return undefined;
+      }
+      const { protocol } = new URL(out);
+      return protocol === "https:" || protocol === "http:" ? out : undefined;
+    } catch {
+      return undefined;
+    }
   }
 
   // ------------------------------------------------------------------ calls from the isolated world

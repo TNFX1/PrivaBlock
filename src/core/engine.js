@@ -1,8 +1,9 @@
 // Request matching and cosmetic lookup over parsed filter lists (used by the Firefox background,
 // and for cosmetic rules on Chromium). Pure JS: no browser APIs, so it is unit-tested in Node.
-import { domainMatches, normalizeHost, sameSite } from "./psl.js";
+import { domainMatches, entitiesOf, normalizeHost, sameSite } from "./psl.js";
 import { patternToRegExp } from "./filters.js";
 import { callKey, scriptletData } from "./scriptlets.js";
+import { urlSkip } from "./urlskip.js";
 
 const TOKEN = /[a-z0-9%_-]{3,}/g;
 
@@ -43,6 +44,11 @@ function* hostAndParents(host) {
     if (dot < 0) return;
     h = h.slice(dot + 1);
   }
+}
+
+/** The keys host-scoped rules can be stored under for `host`: itself, its parents and its `site.*` forms. */
+function hostKeys(host) {
+  return [...hostAndParents(host), ...entitiesOf(host)];
 }
 
 class FilterIndex {
@@ -99,6 +105,8 @@ export class Engine {
     this.scriptletExceptions = [];
     this.removeparams = new FilterIndex(); // $removeparam: query parameters to strip from addresses
     this.removeparamExceptions = new FilterIndex();
+    this.urlskips = new FilterIndex(); // $urlskip: redirect links whose real destination is inside the address
+    this.urlskipExceptions = new FilterIndex();
     this.stats = { network: 0, hosts: 0, cosmetic: 0, scriptlets: 0, unsupported: 0 };
   }
 
@@ -118,6 +126,8 @@ export class Engine {
     this.addHideExceptions(parsed.hideExceptions);
     for (const f of parsed.redirectRules || []) this.redirectRules.add(f);
     this.addRemoveparams(parsed.removeparams, parsed.removeparamExceptions);
+    for (const f of parsed.urlskips || []) this.urlskips.add(f);
+    for (const f of parsed.urlskipExceptions || []) this.urlskipExceptions.add(f);
     this.stats.network += parsed.network.length;
     this.stats.hosts += parsed.hosts.length;
     this.stats.unsupported += parsed.unsupported || 0;
@@ -236,6 +246,29 @@ export class Engine {
     return url.slice(0, q) + (left.length ? `?${left.join("&")}` : "") + url.slice(end);
   }
 
+  /**
+   * Where a top-level navigation to `url` really goes, per $urlskip filters (uBO: documents only), or null.
+   * `blocked` = the navigation itself is blocked; then only filters with the -blocked step skip it.
+   */
+  skipUrl({ url, pageHost = "", blocked = false }) {
+    let requestHost;
+    try {
+      requestHost = normalizeHost(new URL(url).hostname);
+    } catch {
+      return null;
+    }
+    pageHost = normalizeHost(pageHost || requestHost);
+    const ctx = { url, requestHost, pageHost, type: "document", thirdParty: !sameSite(requestHost, pageHost) };
+    const fits = (f) => applies({ ...f, types: f.types.length ? f.types : ["document"] }, ctx);
+    for (const f of this.urlskipExceptions.candidates(requestHost, url)) if (fits(f)) return null;
+    for (const f of this.urlskips.candidates(requestHost, url)) {
+      if (!fits(f)) continue;
+      const to = urlSkip(url, blocked, f.urlskip);
+      if (to && to !== url) return to;
+    }
+    return null;
+  }
+
   popupBlocked({ url, pageHost }) {
     const requestHost = new URL(url).hostname;
     const ctx = { url, requestHost, pageHost: normalizeHost(pageHost), type: "popup", thirdParty: !!pageHost && !sameSite(requestHost, pageHost) };
@@ -254,7 +287,7 @@ export class Engine {
 
   exceptedSelectors(host) {
     const excepted = new Set(this.genericCosmeticExceptions);
-    for (const h of hostAndParents(host)) for (const s of this.cosmeticExceptionsByHost.get(h) || []) excepted.add(s);
+    for (const h of hostKeys(host)) for (const s of this.cosmeticExceptionsByHost.get(h) || []) excepted.add(s);
     return excepted;
   }
 
@@ -284,10 +317,10 @@ export class Engine {
    * Decide a request. `type` is a PrivaBlock resource type (see RESOURCE_TYPES), `pageHost` the
    * host of the document that made it. Returns { block, filter } where filter explains the decision.
    */
-  match({ url, requestHost, pageHost, type }) {
+  match({ url, requestHost, pageHost, type, method = "" }) {
     requestHost = normalizeHost(requestHost);
     pageHost = normalizeHost(pageHost);
-    const ctx = { url, requestHost, pageHost, type, thirdParty: !!pageHost && !sameSite(requestHost, pageHost) };
+    const ctx = { url, requestHost, pageHost, type, method: method.toLowerCase(), thirdParty: !!pageHost && !sameSite(requestHost, pageHost) };
 
     const important = this.first(this.blocks, ctx, (f) => f.important);
     if (important) return { block: true, filter: important };
@@ -330,7 +363,7 @@ export class Engine {
     if (this.hidingOff(host).specific) return [];
     const excepted = this.exceptedSelectors(host);
     const rules = new Map();
-    for (const h of hostAndParents(host)) {
+    for (const h of hostKeys(host)) {
       for (const rule of this.cosmeticByHost.get(h) || []) {
         if (excepted.has(rule.selector) || rule.excludedHosts.some((x) => domainMatches(host, x))) continue;
         rules.set(rule.selector, rule);
@@ -354,5 +387,8 @@ function applies(f, ctx) {
   if (f.party === "first" && ctx.thirdParty) return false;
   if (!allowedBy(f.pageDomains, ctx.pageHost)) return false;
   if (!allowedBy(f.to, ctx.requestHost)) return false;
+  if (f.denyallow?.some((d) => domainMatches(ctx.requestHost, d))) return false;
+  // $method: a request whose method isn't known (popups, link cleaning) never matches an include list
+  if (f.method && (f.method.exclude.includes(ctx.method) || (f.method.include.length && !f.method.include.includes(ctx.method)))) return false;
   return f.regex.test(ctx.url);
 }

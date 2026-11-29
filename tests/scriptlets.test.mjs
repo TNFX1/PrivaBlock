@@ -9,16 +9,22 @@ import { parseScriptletCall } from "../src/core/scriptlets.js";
 const CODE = readFileSync(new URL("../src/content/scriptlets-main.js", import.meta.url), "utf8");
 
 /** A fresh "page" that has run the given filter calls (`+js(...)` bodies, as a trusted list). */
-function page(bodies, responses = {}) {
+function page(bodies, responses = {}, extra = {}) {
   const calls = bodies.map((b) => parseScriptletCall(b, true));
   for (const [i, c] of calls.entries()) assert.ok(c, `not parsed: ${bodies[i]}`);
   const attrs = { "data-privablock-sl": JSON.stringify(calls) };
   const ctx = vm.createContext({
-    Response, Request, Headers, setTimeout, structuredClone,
+    Response, Request, Headers, setTimeout, structuredClone, URL, atob, btoa,
+    MutationObserver: class { observe() {} },
+    location: { hostname: "www.site.example", href: "https://www.site.example/", reload() { extra.reloads = (extra.reloads || 0) + 1; } },
     document: {
       documentElement: { getAttribute: (k) => attrs[k] ?? null, setAttribute: (k, v) => (attrs[k] = v), removeAttribute: (k) => delete attrs[k] },
       addEventListener() {}, getElementById: () => null, readyState: "complete", cookie: "",
+      location: { href: "https://www.site.example/" },
+      querySelectorAll: () => extra.elements || [],
+      ...extra.document,
     },
+    ...extra.globals,
     fetch: async (input) => new Response(responses[input instanceof Request ? input.url : String(input)] ?? "{}"),
   });
   vm.runInContext("globalThis.window = globalThis; globalThis.addEventListener = () => {};", ctx);
@@ -104,4 +110,87 @@ test("anti-adblock defusers: nobab skips BlockAdBlock code, nofab and popads-dum
   assert.equal(run(`eval("1 + 1")`), 2);
   assert.equal(run(`let said = ""; fuckAdBlock.onDetected(() => (said = "blocked")); typeof FuckAdBlock + typeof blockAdBlock.check`), "functionfunction");
   assert.equal(run(`JSON.stringify([typeof PopAds, popns])`), '["object","PopAds"]');
+});
+
+/** A stand-in <a>/<div> with attributes. */
+function el(localName, attrs = {}, text = "") {
+  return {
+    localName, textContent: text,
+    get href() { return new URL(attrs.href, "https://www.site.example/").href; },
+    hasAttribute: (k) => k in attrs, getAttribute: (k) => attrs[k] ?? null, setAttribute: (k, v) => (attrs[k] = String(v)),
+    attrs,
+  };
+}
+
+test("href-sanitizer: text, attribute and urlskip steps; only http(s)", () => {
+  const b64 = btoa("https://dest.example/b");
+  const elements = [
+    el("a", { href: "https://out.example/?u=x" }, "  https://dest.example/a  "),
+    el("a", { href: "https://out.example/r", "data-url": "https://dest.example/c" }),
+    el("a", { href: `https://out.example/go?t=1&u=${b64}` }),
+    el("a", { href: "https://out.example/x" }, "javascript:alert(1)"),
+  ];
+  page(["href-sanitizer, a, text"], {}, { elements: [elements[0], elements[3]] });
+  page(["href-sanitizer, a, [data-url]"], {}, { elements: [elements[1]] });
+  page(["href-sanitizer, a, ?u -base64"], {}, { elements: [elements[2]] });
+  assert.deepEqual(elements.map((e) => e.attrs.href), ["https://dest.example/a", "https://dest.example/c", "https://dest.example/b", "https://out.example/x"]);
+});
+
+test("set-attr: safe values, copies, never on* handlers; trusted-set-attr takes anything", () => {
+  const a = el("div", { "data-src": "img.png" });
+  page(["set-attr, div, data-preroll-enabled, 0", "set-attr, div, src, [data-src]", "set-attr, div, title, hello", "set-attr, div, onclick, 1"], {}, { elements: [a] });
+  assert.deepEqual(a.attrs, { "data-src": "img.png", "data-preroll-enabled": "0", src: "img.png" });
+  page(["trusted-set-attr, div, title, hello"], {}, { elements: [a] });
+  assert.equal(a.attrs.title, "hello");
+});
+
+test("trusted-set-cookie and set-cookie-reload", () => {
+  const run = page(["trusted-set-cookie, DEVICEFP, 00000000000, , , domain, .site.example"]);
+  assert.equal(run("document.cookie"), "DEVICEFP=00000000000; path=/; domain=.site.example; SameSite=Lax");
+  assert.equal(page(["trusted-set-cookie, x, 1, , , domain, .elsewhere.example"])("document.cookie"), ""); // not this site's domain
+  const reload = {};
+  page(["set-cookie-reload, gdpr, 1"], {}, reload);
+  assert.equal(reload.reloads, 1);
+  const again = { document: { cookie: "gdpr=1" } };
+  page(["set-cookie-reload, gdpr, 1"], {}, again);
+  assert.equal(again.reloads, undefined); // already set: no reload loop
+});
+
+test("trusted-replace-argument: json:, repl: and condition", () => {
+  const run = page([
+    `trusted-replace-argument, parseInt, 0, json:"1800000000000", condition, /^179\\d{10}$/`,
+    `trusted-replace-argument, JSON.parse, 0, repl:/"adBlockWallEnabled":true/"adBlockWallEnabled":false/, condition, adBlockWallEnabled`,
+  ]);
+  assert.equal(run(`parseInt("1790000000000")`), 1800000000000);
+  assert.equal(run(`parseInt("42")`), 42);
+  assert.equal(run(`JSON.parse('{"adBlockWallEnabled":true}').adBlockWallEnabled`), false);
+});
+
+test("trusted-replace-outbound-text rewrites a function's string result", () => {
+  const run = page([`trusted-replace-outbound-text, atob, /^https:\\/\\/ads\\.example\\/.+/, about:blank`]);
+  assert.equal(run(`atob(btoa("https://ads.example/x"))`), "about:blank");
+  assert.equal(run(`atob(btoa("hello"))`), "hello");
+});
+
+test("m3u-prune: ad segments and their #EXTINF go", async () => {
+  const m3u = "#EXTM3U\n#EXTINF:5,\nhttps://cdn.example/seg1.ts\n#EXTINF:5,\nhttps://ads.example/ad1.ts\n#EXTINF:5,\nhttps://cdn.example/seg2.ts";
+  const run = page(["m3u-prune, /ads\\.example/, /a.m3u8", "m3u-prune, /cdn\\.example\\/seg2[\\s\\S]*/, other.m3u8"], { "https://v/a.m3u8": m3u, "https://v/other.m3u8": m3u });
+  assert.equal(await run(`fetch("https://v/a.m3u8").then((r) => r.text())`), "#EXTM3U\n#EXTINF:5,\nhttps://cdn.example/seg1.ts\n#EXTINF:5,\nhttps://cdn.example/seg2.ts");
+  assert.equal(await run(`fetch("https://v/other.m3u8").then((r) => r.text())`), "#EXTM3U\n#EXTINF:5,\nhttps://cdn.example/seg1.ts\n#EXTINF:5,\nhttps://ads.example/ad1.ts\n");
+});
+
+test("trusted-prevent-fetch answers with the given body; no-fetch-if only with keywords", async () => {
+  const run = page(["trusted-prevent-fetch, ads.example/vast, <VAST version=\"3.0\"></VAST>", "no-fetch-if, pagead, length:10"]);
+  assert.equal(await run(`fetch("https://ads.example/vast?x").then((r) => r.text())`), '<VAST version="3.0"></VAST>');
+  assert.equal(await run(`fetch("https://g.example/pagead.js").then((r) => r.text())`), "xxxxxxxxxx");
+  assert.equal(parseScriptletCall("trusted-prevent-fetch, a, b"), null);
+});
+
+test("set-local-storage-item: $remove$ with a /regex/ key removes every matching key", () => {
+  const store = { totalPlayTime: "900", totalPlayTime_deadline: "1", keep: "x" };
+  const localStorage = { removeItem: (k) => delete store[k], setItem: (k, v) => (store[k] = v) };
+  Object.setPrototypeOf(store, null);
+  const proxy = new Proxy(store, { get: (o, k) => (k in localStorage ? localStorage[k] : o[k]), ownKeys: (o) => Reflect.ownKeys(o), getOwnPropertyDescriptor: (o, k) => Reflect.getOwnPropertyDescriptor(o, k) });
+  page(["set-local-storage-item, /^totalPlayTime/, $remove$"], {}, { globals: { localStorage: proxy } });
+  assert.deepEqual(Object.keys(store), ["keep"]);
 });

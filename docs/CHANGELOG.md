@@ -1,5 +1,25 @@
 # Changelog
 
+## 3.3.0 — 2026-11-29
+
+More uBlock Origin filter syntax; unsupported lines in the default lists drop from 1,852 to 1,003.
+
+- `$urlskip` (Firefox): tracking redirect links (mail click trackers, Google result links, affiliate
+  hops) open their real destination directly.
+- `$denyallow`, `$method` and `$all` network options (both browsers; on Chromium `$all` adds no
+  popup blocking).
+- New scriptlets: `href-sanitizer`, `set-attr`, `set-cookie-reload`, `m3u-prune`, `xml-prune`,
+  `prevent-refresh`, `no-requestAnimationFrame-if`; from uBlock Origin's own lists only:
+  `trusted-set-attr`, `trusted-set-cookie(-reload)`, `trusted-replace-argument`,
+  `trusted-replace-outbound-text`, `trusted-prevent-fetch`.
+- `site.*` domains (uBO/AdGuard "entity" form: the site under any domain ending) now work in hiding
+  rules, scriptlets and `$domain=`. Thousands of list rules for sites that keep changing domains
+  (many Turkish film and series sites) were silently ignored before; hdfilmcehennemi's banners above
+  and below the player were one case. Chromium: such rules in `$domain=` network filters still can't
+  be expressed and are skipped.
+- `set-local-storage-item` / `set-session-storage-item` with `$remove$` accept a `/regex/` key.
+- `no-fetch-if` accepts the `emptyStr`, `true`, `false` and `length:n` response bodies.
+
 ## 3.2.0 — 2026-11-28
 
 - Link cleaning: tracking parameters are removed from addresses before the page loads

@@ -38,7 +38,7 @@ probe("tracker", "script", "https://static.hotjar.com/c/hotjar-1.js");
 probe("tracker2", "script", "https://connect.facebook.net/en_US/fbevents.js");
 probe("firstPartyImage", "img", "/pixel.png");
 </script>`;
-const MY_FILTERS = ["127.0.0.1##.pb-hide-me", "127.0.0.1##.pb-proc:has-text(Sponsored)", "127.0.0.1##+js(set, pbTest, true)", "##.pb-generic-ad", "/ima3.js$script,redirect=google-ima.js,domain=127.0.0.1", "||127.0.0.1^$removeparam=pbtrack"].join("\n");
+const MY_FILTERS = ["127.0.0.1##.pb-hide-me", "127.0.0.1##.pb-proc:has-text(Sponsored)", "127.0.0.1##+js(set, pbTest, true)", "##.pb-generic-ad", "/ima3.js$script,redirect=google-ima.js,domain=127.0.0.1", "||127.0.0.1^$removeparam=pbtrack", "||127.0.0.1^*/goto?$urlskip=?to -base64,doc"].join("\n");
 const PIXEL = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=", "base64");
 const server = createServer((req, res) => {
   if (req.url === "/ima3.js") return res.writeHead(200, { "content-type": "text/javascript" }).end("window.realIma = true;");
@@ -211,6 +211,9 @@ try {
   await go(`${pageUrl}empty?pbtrack=1&keep=2`);
   const search = (await evaluate("location.search")).value;
   check("$removeparam: the page loads without the tracking parameter", search === "?keep=2", search);
+  await go(`${pageUrl}goto?to=${encodeURIComponent(btoa(`${pageUrl}empty?landed=1`))}`);
+  const landed = (await evaluate("location.pathname + location.search")).value;
+  check("$urlskip: a redirect link goes straight to its destination", landed === "/empty?landed=1", landed);
   await bidi("browsingContext.close", { context: popup });
 
   // Per-site switch: turned off → the same page loads the trackers.
