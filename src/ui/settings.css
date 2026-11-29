@@ -37,6 +37,11 @@ section h2, .group-title { margin-top: 14px; font-size: 14px; font-weight: 600; 
 
 .rows .row:first-child { border-top: 0; }
 .rows .empty { padding: 8px 0; color: var(--muted); }
+.report-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 0 32px; }
+.report-cols .row { padding: 8px 0; }
+.report-cols .row > div { display: flex; align-items: baseline; gap: 8px; }
+.report-cols .row b { font-weight: 500; font-variant-numeric: tabular-nums; }
+@media (max-width: 760px) { .report-cols { grid-template-columns: minmax(0, 1fr); } }
 .row .actions { display: flex; align-items: center; gap: 10px; }
 
 .add-list { display: grid; grid-template-columns: 1fr 2fr auto; gap: 8px; }

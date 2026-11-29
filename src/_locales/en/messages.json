@@ -370,5 +370,77 @@
  },
  "copyCleanLink": {
   "message": "Copy clean link"
+ },
+ "popupCompanies": {
+  "message": "$1 companies: $2"
+ },
+ "popupCompaniesOne": {
+  "message": "1 company: $1"
+ },
+ "popupCompaniesTitle": {
+  "message": "Companies whose trackers were blocked on this page"
+ },
+ "kindAds": {
+  "message": "advertising"
+ },
+ "kindAnalytics": {
+  "message": "analytics"
+ },
+ "kindSocial": {
+  "message": "social media"
+ },
+ "kindChat": {
+  "message": "customer chat"
+ },
+ "kindComments": {
+  "message": "comments"
+ },
+ "kindVideo": {
+  "message": "video player"
+ },
+ "kindOther": {
+  "message": "other"
+ },
+ "navReport": {
+  "message": "Report"
+ },
+ "reportLede": {
+  "message": "$1 tracking attempts blocked in the last 7 days, from $2 companies."
+ },
+ "reportLedeOne": {
+  "message": "$1 tracking attempts blocked in the last 7 days, from 1 company."
+ },
+ "reportEmpty": {
+  "message": "Nothing blocked yet this week."
+ },
+ "reportOff": {
+  "message": "The weekly report is off."
+ },
+ "reportWho": {
+  "message": "Who tried most"
+ },
+ "reportWhere": {
+  "message": "Where"
+ },
+ "reportSiteCompanies": {
+  "message": "$1 companies"
+ },
+ "reportSiteCompaniesOne": {
+  "message": "1 company"
+ },
+ "reportKeep": {
+  "message": "Keep a weekly report"
+ },
+ "reportKeepHint": {
+  "message": "Stays in this browser for 7 days and is never sent anywhere. Private windows are never recorded."
+ },
+ "reportClear": {
+  "message": "Clear"
+ },
+ "reportCleared": {
+  "message": "Report cleared"
+ },
+ "reportSource": {
+  "message": "Company data: AdGuard companiesdb (CC BY-SA 4.0)."
  }
 }

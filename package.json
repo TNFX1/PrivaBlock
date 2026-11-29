@@ -1,6 +1,6 @@
 {
   "name": "privablock",
-  "version": "3.3.0",
+  "version": "3.4.0",
   "private": true,
   "type": "module",
   "description": "Ad and tracker blocker for Firefox and Chromium browsers",
@@ -8,7 +8,8 @@
   "scripts": {
     "test": "node --test tests/core.test.mjs tests/scriptlets.test.mjs",
     "build": "node tools/build.mjs",
-    "update-psl": "node tools/update-psl.mjs"
+    "update-psl": "node tools/update-psl.mjs",
+    "update-companies": "node tools/update-companies.mjs"
   },
   "engines": { "node": ">=22" }
 }

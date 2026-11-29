@@ -370,5 +370,77 @@
  },
  "copyCleanLink": {
   "message": "Temiz linki kopyala"
+ },
+ "popupCompanies": {
+  "message": "$1 şirket: $2"
+ },
+ "popupCompaniesOne": {
+  "message": "1 şirket: $1"
+ },
+ "popupCompaniesTitle": {
+  "message": "Bu sayfada izleyicileri engellenen şirketler"
+ },
+ "kindAds": {
+  "message": "reklam"
+ },
+ "kindAnalytics": {
+  "message": "analiz"
+ },
+ "kindSocial": {
+  "message": "sosyal medya"
+ },
+ "kindChat": {
+  "message": "müşteri sohbeti"
+ },
+ "kindComments": {
+  "message": "yorumlar"
+ },
+ "kindVideo": {
+  "message": "video oynatıcı"
+ },
+ "kindOther": {
+  "message": "diğer"
+ },
+ "navReport": {
+  "message": "Rapor"
+ },
+ "reportLede": {
+  "message": "Son 7 günde $2 şirketten $1 izleme denemesi engellendi."
+ },
+ "reportLedeOne": {
+  "message": "Son 7 günde 1 şirketten $1 izleme denemesi engellendi."
+ },
+ "reportEmpty": {
+  "message": "Bu hafta henüz bir şey engellenmedi."
+ },
+ "reportOff": {
+  "message": "Haftalık rapor kapalı."
+ },
+ "reportWho": {
+  "message": "En çok deneyenler"
+ },
+ "reportWhere": {
+  "message": "Nerede"
+ },
+ "reportSiteCompanies": {
+  "message": "$1 şirket"
+ },
+ "reportSiteCompaniesOne": {
+  "message": "1 şirket"
+ },
+ "reportKeep": {
+  "message": "Haftalık raporu tut"
+ },
+ "reportKeepHint": {
+  "message": "7 gün bu tarayıcıda kalır, hiçbir yere gönderilmez. Gizli pencereler kaydedilmez."
+ },
+ "reportClear": {
+  "message": "Temizle"
+ },
+ "reportCleared": {
+  "message": "Rapor temizlendi"
+ },
+ "reportSource": {
+  "message": "Şirket verisi: AdGuard companiesdb (CC BY-SA 4.0)."
  }
 }

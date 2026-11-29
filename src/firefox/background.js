@@ -3,7 +3,8 @@ import { Engine } from "../core/engine.js";
 import { parseList, badfiltersOf, RESOURCE_TYPES } from "../core/filters.js";
 import { redirectFile } from "../core/redirects.js";
 import { LISTS, PROFILES, enabledLists } from "../core/lists.js";
-import { normalizeHost, sameSite, domainMatches } from "../core/psl.js";
+import { normalizeHost, sameSite, domainMatches, siteOf } from "../core/psl.js";
+import { companyOf, addHit, summary, pageCompanies } from "../core/report.js";
 import { loadSettings, migrate, today, fetchList, siteForUrl, listName, pickerFilter, withFilter, backupValues } from "../core/runtime.js";
 import { handoffCode, hostMatches, scriptletShards } from "../core/scriptlets.js";
 
@@ -20,6 +21,9 @@ const state = {
   updated: 0,
   loading: null,
   tabCounts: new Map(),
+  tabCompanies: new Map(), // tabId → { companyIndex: count } on the current page (privacy report)
+  report: {}, // the week (see report.js); loaded at start, empty while the report is off
+  reportTimer: null,
   day: today(),
   dailyBlocked: 0,
   statsTimer: null,
@@ -176,6 +180,7 @@ function onBeforeRequest(d) {
     return {};
   }
   countBlocked(d.tabId, 1);
+  recordCompany(d.tabId, requestHost, topHostOf(d) || pageHost, d.incognito);
   // A blocked script or media file can be answered with a harmless stand-in ($redirect / $redirect-rule).
   const file = redirectFile(filter.redirect?.resource || engine.redirectRuleFor({ url: d.url, requestHost, pageHost, type }));
   if (file) return { redirectUrl: browser.runtime.getURL(`redirects/${file}`) };
@@ -257,6 +262,28 @@ function countBlocked(tabId, n) {
   }, STATS_FLUSH_MS);
 }
 
+/** The tab's top page host for a request (frameAncestors lists the enclosing frames, the top page last). */
+function topHostOf(d) {
+  const top = d.frameAncestors?.length ? d.frameAncestors[d.frameAncestors.length - 1].url : d.type === "main_frame" ? d.url : d.documentUrl;
+  return hostOf(top || "");
+}
+
+/** Privacy report: name the company behind a blocked request, on the tab's page and (unless off or private) in the week. */
+function recordCompany(tabId, requestHost, pageHost, incognito) {
+  const company = companyOf(requestHost);
+  if (company < 0 || !Number.isInteger(tabId) || tabId < 0) return;
+  const counts = state.tabCompanies.get(tabId) || {};
+  counts[company] = (counts[company] || 0) + 1;
+  state.tabCompanies.set(tabId, counts);
+  if (incognito || !state.settings?.reportEnabled) return;
+  addHit(state.report, today(), siteOf(pageHost), company);
+  state.reportTimer ??= setTimeout(() => {
+    state.reportTimer = null;
+    // off since: nothing may come back
+    if (state.settings?.reportEnabled) browser.storage.local.set({ report: state.report }).catch(() => {});
+  }, STATS_FLUSH_MS);
+}
+
 function updateBadge(tabId, siteOff = false) {
   const n = siteOff || state.settings?.showBadge === false ? 0 : state.tabCounts.get(tabId) || 0;
   browser.browserAction.setBadgeText({ tabId, text: n ? (n > 999 ? "999+" : String(n)) : "" }).catch(() => {});
@@ -266,11 +293,13 @@ browser.browserAction.setBadgeBackgroundColor({ color: "#2f5bea" }).catch(() => 
 browser.tabs.onUpdated.addListener((tabId, change) => {
   if (change.status !== "loading" || !change.url) return;
   state.tabCounts.set(tabId, 0);
+  state.tabCompanies.delete(tabId);
   updateBadge(tabId);
   if (state.log.has(tabId)) state.log.set(tabId, []);
 });
 browser.tabs.onRemoved.addListener((tabId) => {
   state.tabCounts.delete(tabId);
+  state.tabCompanies.delete(tabId);
   state.log.delete(tabId);
 });
 
@@ -326,13 +355,29 @@ async function activeTab() {
 async function updateSetting(values) {
   await browser.storage.local.set(values);
   state.settings = await loadSettings(browser.storage.local);
+  if (values.reportEnabled === false) await clearReport();
   // Also when a site is switched off from Settings, which reloads nothing: its tabs show no count.
   if ("showBadge" in values || "disabledSites" in values) for (const tab of await browser.tabs.query({})) updateBadge(tab.id, siteDisabled(hostOf(tab.url)));
   if (["profile", "listOverrides", "customLists", "myFilters"].some((k) => k in values)) await rebuild(false).catch(() => {});
   else if ("disabledSites" in values) await registerScriptlets();
 }
 
+async function clearReport() {
+  state.report = {};
+  await browser.storage.local.remove("report");
+}
+
 const handlers = {
+  getReport: () => ({ enabled: !!state.settings?.reportEnabled, ...summary(state.report, today()) }),
+  async setReportEnabled({ enabled }) {
+    await updateSetting({ reportEnabled: !!enabled });
+    return { ok: true };
+  },
+  async clearReport() {
+    await clearReport();
+    return { ok: true };
+  },
+
   // Firefox for Android has no resistFingerprinting setting for extensions.
   getCapabilities: () => ({ browser: "firefox", fingerprint: !!browser.privacy?.websites?.resistFingerprinting, dailyStats: true, fullLogger: true, benchmark: true, bundledLists: false }),
 
@@ -343,6 +388,7 @@ const handlers = {
       site, tabId: tab?.id, web: !!site,
       siteDisabled: !!site && siteDisabled(site),
       pageBlocked: state.tabCounts.get(tab?.id) || 0,
+      companies: pageCompanies(state.tabCompanies.get(tab?.id)),
       dailyBlocked: state.day === today() ? state.dailyBlocked : 0,
       ruleCount: state.ruleCount, loading: !!state.loading,
     };
@@ -506,8 +552,9 @@ async function init() {
   const migration = await migrate(browser.storage.local);
   if (migration.resetFingerprint) await browser.privacy.websites.resistFingerprinting.clear({}).catch(() => {});
   state.settings = await loadSettings(browser.storage.local);
-  const stats = await browser.storage.local.get(["day", "dailyBlocked"]);
+  const stats = await browser.storage.local.get(["day", "dailyBlocked", "report"]);
   if (stats.day === state.day) state.dailyBlocked = Number(stats.dailyBlocked) || 0;
+  if (state.settings.reportEnabled && stats.report && typeof stats.report === "object") state.report = stats.report;
   await rebuild(false, true);
 }
 

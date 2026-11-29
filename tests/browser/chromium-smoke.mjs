@@ -184,6 +184,14 @@ try {
   const sendIn = (cdp, type, data = {}) => evalIn(cdp, `chrome.runtime.sendMessage(${JSON.stringify({ type, ...data })})`);
   const stats = await evalIn(statsPage, `(async () => { const [tab] = await chrome.tabs.query({ url: ${JSON.stringify(`${pageUrl}*`)} }); return chrome.runtime.sendMessage({ type: "getStats", tabId: tab.id }); })()`);
   check("popup counts blocked requests on the page", stats?.pageBlocked >= 2, JSON.stringify(stats));
+  check("report: the page's blocked trackers are named by company", stats?.companies?.some((c) => c.name === "Hotjar"), JSON.stringify(stats?.companies));
+  await sleep(1000); // the week is written half a second after the last block
+  const week = await sendIn(statsPage, "getReport");
+  check("report: the week names the site and the company", week?.enabled && week.companies.some((c) => c.name === "Hotjar") && week.sites.some((s) => s.site === "127.0.0.1"), JSON.stringify(week));
+  await sendIn(statsPage, "setReportEnabled", { enabled: false });
+  const reportOff = await sendIn(statsPage, "getReport");
+  check("report: switching it off empties it", reportOff && !reportOff.enabled && reportOff.blocked === 0, JSON.stringify(reportOff));
+  await sendIn(statsPage, "setReportEnabled", { enabled: true });
 
   // getBadgeText can't read Chromium's automatic count, so read the option Chromium saves in the profile
   // (it writes Preferences about 10 s after a change).

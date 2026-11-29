@@ -37,12 +37,17 @@ function probe(name, tag, url) {
 probe("tracker", "script", "https://static.hotjar.com/c/hotjar-1.js");
 probe("tracker2", "script", "https://connect.facebook.net/en_US/fbevents.js");
 probe("firstPartyImage", "img", "/pixel.png");
+// a frame from another host with a tracker in it: the report must name this page's site, not the frame's
+const frame = document.createElement("iframe");
+frame.src = location.origin.replace("127.0.0.1", "localhost") + "/frame";
+document.body.appendChild(frame);
 </script>`;
 const MY_FILTERS = ["127.0.0.1##.pb-hide-me", "127.0.0.1##.pb-proc:has-text(Sponsored)", "127.0.0.1##+js(set, pbTest, true)", "##.pb-generic-ad", "/ima3.js$script,redirect=google-ima.js,domain=127.0.0.1", "||127.0.0.1^$removeparam=pbtrack", "||127.0.0.1^*/goto?$urlskip=?to -base64,doc"].join("\n");
 const PIXEL = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=", "base64");
 const server = createServer((req, res) => {
   if (req.url === "/ima3.js") return res.writeHead(200, { "content-type": "text/javascript" }).end("window.realIma = true;");
   if (req.url === "/pixel.png") return res.writeHead(200, { "content-type": "image/png" }).end(PIXEL);
+  if (req.url === "/frame") return res.writeHead(200, { "content-type": "text/html" }).end('<!doctype html><script src="https://www.google-analytics.com/analytics.js"></script>');
   if (req.url === "/empty") return res.writeHead(200, { "content-type": "text/html" }).end("<!doctype html><title>e</title>nothing to block");
   res.writeHead(200, { "content-type": "text/html" }).end(PAGE);
 });
@@ -195,6 +200,8 @@ try {
   const viewOn = await popupView();
   const textSiteOn = await badge();
   const drawn = JSON.parse((await evaluate(`JSON.stringify({ quills: document.querySelectorAll("#quills polygon").length, count: document.getElementById("count").textContent })`, popup)).value);
+  const named = (await evaluate(`document.getElementById("companies").click(), JSON.stringify({ line: document.getElementById("companies").hidden ? "" : document.getElementById("companiesText").textContent, rows: document.querySelectorAll("#companyList p").length })`, popup)).value;
+  check("report: the popup names the companies and lists them", /Hotjar/.test(JSON.parse(named).line) && JSON.parse(named).rows >= 1, named);
   if (shotsDir) {
     await mkdir(shotsDir, { recursive: true });
     const { data } = await bidi("browsingContext.captureScreenshot", { context: popup, origin: "document" });
@@ -204,6 +211,15 @@ try {
   check("site switched off without a reload: the badge is empty, and comes back", textSiteOff === "" && textSiteOn !== "", JSON.stringify({ textSiteOff, textSiteOn }));
   check("the popup draws one quill per blocked request in the current row", Number(drawn.count) > 0 && drawn.quills === quillCount(Number(drawn.count)), JSON.stringify(drawn));
 
+  const pageStats = await send("getStats", {}, popup);
+  check("report: the page's blocked trackers are named by company", pageStats.companies?.some((c) => c.name === "Hotjar"), JSON.stringify(pageStats.companies));
+  const week = await send("getReport", {}, popup);
+  check("report: the week names the site and the company", week?.enabled && week.companies.some((c) => c.name === "Hotjar") && week.sites.some((s) => s.site === "127.0.0.1"), JSON.stringify(week));
+  check("report: a tracker inside a frame counts for the page's site", week?.sites.length === 1 && week.sites[0].companies >= 2 && week.companies.some((c) => c.name === "Google"), JSON.stringify(week?.sites));
+  await send("setReportEnabled", { enabled: false }, popup);
+  const reportOff = await send("getReport", {}, popup);
+  check("report: switching it off empties it", reportOff && !reportOff.enabled && reportOff.blocked === 0, JSON.stringify(reportOff));
+  await send("setReportEnabled", { enabled: true }, popup);
   await go(`${pageUrl}empty`);
   await sleep(1000);
   const empty = await send("getStats", {}, popup);
@@ -229,7 +245,7 @@ try {
   if (shotsDir) {
     await mkdir(shotsDir, { recursive: true });
     const theme = dark ? "dark" : "light";
-    for (const [name, url, w, h] of [["settings", `${BASE}/ui/settings.html`, 900, 1400], ["popup", `${BASE}/ui/popup.html`, 290, 420]]) {
+    for (const [name, url, w, h] of [["settings", `${BASE}/ui/settings.html`, 900, 1400], ["popup", `${BASE}/ui/popup.html`, 290, 420], ["report", `${BASE}/ui/settings.html#report`, 900, 760]]) {
       await go(pageUrl); // the viewport can't be set while an extension page is shown
       await bidi("browsingContext.setViewport", { context, viewport: { width: w, height: h } });
       await go(url);

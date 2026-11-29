@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.4.0 — 2026-11-29
+
+- Privacy report: the popup names the companies whose trackers were blocked on the page, with what they
+  do (advertising, analytics, social media…); *Settings > Report* shows the last 7 days: who tried most
+  and the sites where most companies tried. Kept in the browser for 7 days, never in private windows,
+  can be turned off or cleared. Company data from AdGuard companiesdb (CC BY-SA 4.0), shipped inside.
+
 ## 3.3.0 — 2026-11-29
 
 More uBlock Origin filter syntax; unsupported lines in the default lists drop from 1,852 to 1,003.

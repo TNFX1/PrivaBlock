@@ -11,6 +11,7 @@ import { parseScriptletCall, scriptletData, scriptletShards, hostMatches } from 
 import { parseProcedural, isProcedural } from "../src/core/procedural.js";
 import { parseCosmeticFilter } from "../src/core/filters.js";
 import { urlSkip } from "../src/core/urlskip.js";
+import { companyOf, companyName, companyKind, addHit, prune, summary, pageCompanies } from "../src/core/report.js";
 
 const engineFor = (text) => {
   const e = new Engine();
@@ -417,4 +418,43 @@ test("site.* scriptlets: their own shard runs on every page and picks the host",
   assert.deepEqual(shards.map((s) => s.matches), [["*://*.example.com/*"], ["http://*/*", "https://*/*"]]);
   assert.deepEqual(Object.keys(shards[1].data.h), ["hdfilmcehennemi.*"]);
   assert.equal(filterToRule(parseNetworkFilter("||ads.example^$domain=hdfilmcehennemi.*", "t")), null); // DNR has no wildcard domains
+});
+
+test("companyOf: suffix walk on whole labels", () => {
+  assert.equal(companyName(companyOf("static.hotjar.com")), "Hotjar");
+  assert.equal(companyOf("nothotjar.com"), -1);
+  assert.equal(companyName(companyOf("connect.facebook.net")), "Meta Platforms");
+  assert.equal(companyKind(companyOf("www.google-analytics.com")), companyKind(companyOf("doubleclick.net"))); // one kind per company
+  assert.equal(companyOf(""), -1);
+});
+
+test("report week: add, prune at 7 days, summary order", () => {
+  const g = companyOf("doubleclick.net"), h = companyOf("hotjar.com");
+  const w = {};
+  for (let i = 0; i < 3; i++) addHit(w, "2026-11-29", "a.com", g);
+  addHit(w, "2026-11-29", "b.com", h); addHit(w, "2026-11-29", "b.com", g);
+  addHit(w, "2026-11-22", "old.com", h); // 7 days before: dropped
+  addHit(w, "2026-11-23", "c.com", h); // 6 days before: kept
+  addHit(w, "2026-11-29", "a.com", -1); // unknown: ignored
+  const s = summary(w, "2026-11-29");
+  assert.equal(s.blocked, 6);
+  assert.deepEqual(s.companies.map((c) => [c.name, c.n]), [["Google", 4], ["Hotjar", 2]]);
+  assert.deepEqual(s.sites.map((x) => [x.site, x.companies]), [["b.com", 2], ["a.com", 1], ["c.com", 1]]);
+  assert.equal(Object.keys(prune(w, "2026-11-29")).includes("2026-11-22"), false);
+  assert.deepEqual(pageCompanies({ [h]: 1, [g]: 5 }).map((c) => c.name), ["Google", "Hotjar"]);
+});
+
+test("the weekly report is on by default and survives a backup", async () => {
+  const empty = { get: async () => ({}) };
+  assert.equal((await loadSettings(empty)).reportEnabled, true);
+  assert.equal((await loadSettings({ get: async () => ({ reportEnabled: false }) })).reportEnabled, false);
+  assert.equal(backupValues({ app: "PrivaBlock", backup: 1, reportEnabled: false }).reportEnabled, false);
+});
+
+test("report week: writing a new day also drops days older than 7 (even if the report is never opened)", () => {
+  const h = companyOf("hotjar.com");
+  const w = {};
+  addHit(w, "2026-11-20", "old.com", h);
+  addHit(w, "2026-11-29", "a.com", h);
+  assert.deepEqual(Object.keys(w), ["2026-11-29"]);
 });

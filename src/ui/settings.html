@@ -14,6 +14,7 @@
   <a href="#lists" data-i18n="navLists"></a>
   <a href="#filters" data-i18n="navFilters"></a>
   <a href="#sites" data-i18n="navSites"></a>
+  <a href="#report" data-i18n="navReport"></a>
   <a href="#about" data-i18n="navAbout"></a>
   <div class="ver version"></div>
 </nav>
@@ -68,6 +69,20 @@
     <div id="disabledSites" class="rows"></div>
   </section>
 
+  <section data-section="report" hidden>
+    <h1 data-i18n="navReport"></h1>
+    <p id="reportLede" class="lede"></p>
+    <div id="reportCols" class="report-cols">
+      <div><h2 data-i18n="reportWho"></h2><div id="reportCompanies" class="rows"></div></div>
+      <div><h2 data-i18n="reportWhere"></h2><div id="reportSites" class="rows"></div></div>
+    </div>
+    <div class="row">
+      <div><b data-i18n="reportKeep"></b><small data-i18n="reportKeepHint"></small></div>
+      <label class="switch"><input id="reportEnabled" type="checkbox" role="switch" data-i18n-aria-label="reportKeep"><span class="track"></span></label>
+    </div>
+    <div class="row-start"><button id="clearReport" class="btn" type="button" data-i18n="reportClear"></button></div>
+  </section>
+
   <section data-section="about" hidden>
     <h1 data-i18n="navAbout"></h1>
     <p class="version"></p>
@@ -80,6 +95,7 @@
     </div>
     <h2 data-i18n="shortcutsTitle"></h2>
     <p class="muted" id="shortcutsHint"></p>
+    <p class="muted" data-i18n="reportSource"></p>
     <h2 data-i18n="diagnosticsTitle"></h2>
     <p class="muted" id="diagnosticsHint"></p>
     <div class="row-start">

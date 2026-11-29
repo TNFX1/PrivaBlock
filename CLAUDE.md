@@ -1,6 +1,6 @@
 # PrivaBlock
 
-Ad and tracker blocker for Firefox and Chromium browsers (MPL-2.0). Current release: 3.3.0 (tag `v3.3.0`, GitHub release with both zips; Firefox build on AMO). Changes are listed in `docs/CHANGELOG.md`.
+Ad and tracker blocker for Firefox and Chromium browsers (MPL-2.0). Current release: 3.4.0 (tag `v3.4.0`, GitHub release with both zips; Firefox build on AMO). Changes are listed in `docs/CHANGELOG.md`.
 
 ## Layout
 
@@ -13,6 +13,7 @@ Ad and tracker blocker for Firefox and Chromium browsers (MPL-2.0). Current rele
 - `src/icons/`: `icon.svg` is the source of truth. The PNGs (16/32/48/96/128 px, plus unused `-off` variants) are rendered from it with `rsvg-convert`.
 - `src/lists/`: lists shipped inside the extension (`fixes.txt` = list `privablockFixes`: narrow exceptions and fixes for what other lists break or miss, each with a comment). Catalog entries with a `url` starting with `/` are read from here by the build and, on Firefox, fetched from the package (never cached).
 - Link cleaning: `$removeparam` filters are their own kind (`parseList` → `removeparams` / `removeparamExceptions`); `Engine.cleanUrl()` strips them (Firefox redirects requests to it; both builds use it for the *Copy clean link* menu). Chromium turns the enabled lists' removeparam lines (`removeparamText` in `cosmetic/<id>.json`) plus user filters into dynamic DNR rules with `removeparamRules()`. Chromium applies only one redirect rule per request, so those rules never overlap: one per site with the global names folded in, one global rule for the rest.
+- Privacy report: `src/core/report.js` maps a blocked request's host to a company (`src/core/companies-data.js`, generated from AdGuard companiesdb, CC BY-SA 4.0, by `npm run update-companies`). Each background keeps the page's companies with its count and a 7-day week in `storage.local.report` (site → company → count; never private tabs or switched-off sites; deleted when `reportEnabled` is turned off; not in backups). Messages `getReport`, `setReportEnabled`, `clearReport`; `getStats().companies`.
 - Regional lists (`group: "regional"`, `lang`) are on by default when `chrome.i18n.getUILanguage()` matches (`enabledLists(profile, overrides, lang)`).
 - `tools/build.mjs`: builds `dist/firefox` and `dist/chromium`. It makes zips only if `zip` is installed; CI makes them.
 - Design spec: `docs/superpowers/specs/2026-11-08-privablock-3-design.md`

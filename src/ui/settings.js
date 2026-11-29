@@ -41,7 +41,7 @@ function listStatus(id) {
   return { text: parts.join(" · ") };
 }
 
-const SECTIONS = ["protection", "lists", "filters", "sites", "about"];
+const SECTIONS = ["protection", "lists", "filters", "sites", "report", "about"];
 
 function showSection(name) {
   if (!SECTIONS.includes(name)) name = "protection";
@@ -132,6 +132,7 @@ async function refresh() {
   if (d?.truncated) $("dynamicLimit").textContent = t("dynamicLimit", formatNumber(d.max), formatNumber(d.truncated));
   $("fingerprint").checked = settings.fingerprint;
   $("showBadge").checked = settings.showBadge;
+  await renderReport();
   if (caps.dailyStats) {
     const s = await send("getStats");
     $("today").hidden = !s;
@@ -147,6 +148,27 @@ $("addListForm").addEventListener("submit", async (event) => {
 });
 $("saveMyFilters").addEventListener("click", () => change("saveMyFilters", { text: $("myFilters").value }, t("myFiltersApplied")));
 $("fingerprint").addEventListener("change", (event) => change("setFingerprint", { enabled: event.target.checked }));
+const KINDS = { ads: "kindAds", analytics: "kindAnalytics", social: "kindSocial", chat: "kindChat", comments: "kindComments", video: "kindVideo", other: "kindOther" };
+
+/** Settings > Report: the last 7 days in two plain lists. */
+async function renderReport() {
+  const r = await send("getReport");
+  if (!r) return;
+  $("reportEnabled").checked = r.enabled;
+  $("clearReport").hidden = !r.enabled;
+  $("reportCols").hidden = !r.blocked;
+  $("reportLede").textContent = !r.enabled ? t("reportOff") : !r.blocked ? t("reportEmpty")
+    : t(r.companies.length === 1 ? "reportLedeOne" : "reportLede", formatNumber(r.blocked), formatNumber(r.companies.length));
+  $("reportCompanies").replaceChildren(...r.companies.slice(0, 10).map((c) => el("div", { class: "row" },
+    el("div", {}, el("span", { text: c.name }), el("small", { class: "muted", text: t(KINDS[c.kind] || "kindOther") })),
+    el("b", { text: formatNumber(c.n) }))));
+  $("reportSites").replaceChildren(...r.sites.map((s) => el("div", { class: "row" },
+    el("span", { text: s.site }),
+    el("b", { text: s.companies === 1 ? t("reportSiteCompaniesOne") : t("reportSiteCompanies", formatNumber(s.companies)) }))));
+}
+
+$("reportEnabled").addEventListener("change", (event) => change("setReportEnabled", { enabled: event.target.checked }));
+$("clearReport").addEventListener("click", () => change("clearReport", {}, t("reportCleared")));
 $("showBadge").addEventListener("change", (event) => change("setShowBadge", { enabled: event.target.checked }));
 $("exportSettings").addEventListener("click", () => {
   const blob = new Blob([`${JSON.stringify(backupOf(settings), null, 2)}\n`], { type: "application/json" });

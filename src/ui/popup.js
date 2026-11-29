@@ -22,6 +22,38 @@ function render(s, c) {
   $("picker").hidden = state === "page" || state === "off" || state === "unavailable";
   $("today").textContent = formatNumber(s?.dailyBlocked);
   drawQuills(state === "on" ? quillCount(s.pageBlocked) : 0);
+  drawCompanies(state === "on" ? s.companies || [] : []);
+}
+
+const KINDS = { ads: "kindAds", analytics: "kindAnalytics", social: "kindSocial", chat: "kindChat", comments: "kindComments", video: "kindVideo", other: "kindOther" };
+let companiesKey = "";
+
+/** "6 companies: Google, Meta, Yandex +3", opening the full list; nothing when no known company was blocked. */
+function drawCompanies(companies) {
+  const key = JSON.stringify(companies);
+  if (key === companiesKey) return;
+  companiesKey = key;
+  $("companies").hidden = !companies.length;
+  if (!companies.length) {
+    $("companyList").hidden = true;
+    $("companies").setAttribute("aria-expanded", "false");
+    return;
+  }
+  const names = companies.slice(0, 3).map((c) => c.name).join(", ") + (companies.length > 3 ? ` +${companies.length - 3}` : "");
+  $("companiesText").textContent = companies.length === 1 ? t("popupCompaniesOne", names) : t("popupCompanies", companies.length, names);
+  $("companyList").replaceChildren(...companies.map((c) => {
+    const row = document.createElement("p");
+    const name = document.createElement("span");
+    name.className = "name";
+    name.textContent = c.name;
+    const kind = document.createElement("span");
+    kind.className = "kind";
+    kind.textContent = t(KINDS[c.kind] || "kindOther");
+    const n = document.createElement("b");
+    n.textContent = formatNumber(c.n);
+    row.append(name, kind, n);
+    return row;
+  }));
 }
 
 function drawQuills(count) {
@@ -61,6 +93,11 @@ $("siteSwitch").addEventListener("change", async (event) => {
   await send("setSiteEnabled", { site: stats.site, enabled: event.target.checked, tabId: stats.tabId });
   pending--;
   await refresh();
+});
+$("companies").addEventListener("click", () => {
+  const open = $("companyList").hidden;
+  $("companyList").hidden = !open;
+  $("companies").setAttribute("aria-expanded", String(open));
 });
 $("picker").addEventListener("click", async () => {
   const res = await send("startPicker");

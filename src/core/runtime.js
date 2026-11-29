@@ -12,7 +12,7 @@ export function today() {
 }
 
 export async function loadSettings(storage) {
-  const s = await storage.get(["profile", "listOverrides", "customLists", "myFilters", "fingerprint", "disabledSites", "showBadge"]);
+  const s = await storage.get(["profile", "listOverrides", "customLists", "myFilters", "fingerprint", "disabledSites", "showBadge", "reportEnabled"]);
   return {
     profile: PROFILES[s.profile] ? s.profile : DEFAULT_PROFILE,
     listOverrides: s.listOverrides || {},
@@ -21,6 +21,7 @@ export async function loadSettings(storage) {
     fingerprint: s.fingerprint === true,
     disabledSites: (s.disabledSites || []).map(normalizeHost).filter(Boolean),
     showBadge: s.showBadge !== false,
+    reportEnabled: s.reportEnabled !== false,
   };
 }
 
@@ -83,7 +84,7 @@ export function withFilter(myFilters, filter) {
   return `${String(myFilters || "").replace(/\s+$/, "")}${myFilters?.trim() ? "\n" : ""}${filter}`;
 }
 
-export const BACKUP_KEYS = ["profile", "listOverrides", "customLists", "myFilters", "disabledSites", "showBadge", "fingerprint"];
+export const BACKUP_KEYS = ["profile", "listOverrides", "customLists", "myFilters", "disabledSites", "showBadge", "fingerprint", "reportEnabled"];
 
 /** A backup file's content for the current settings. */
 export function backupOf(settings) {
@@ -115,5 +116,6 @@ export function backupValues(data) {
   if (Array.isArray(data.disabledSites)) out.disabledSites = [...new Set(data.disabledSites.map(normalizeHost).filter((h) => /^[a-z0-9.-]+$/.test(h)))];
   if (typeof data.showBadge === "boolean") out.showBadge = data.showBadge;
   if (typeof data.fingerprint === "boolean") out.fingerprint = data.fingerprint;
+  if (typeof data.reportEnabled === "boolean") out.reportEnabled = data.reportEnabled;
   return out;
 }

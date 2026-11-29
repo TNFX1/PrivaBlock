@@ -4,8 +4,9 @@ import { Engine } from "../core/engine.js";
 import { parseList } from "../core/filters.js";
 import { LISTS, PROFILES, enabledLists } from "../core/lists.js";
 import { listToRules, removeparamRules, siteDisabledRule } from "../core/dnr.js";
-import { normalizeHost, domainMatches } from "../core/psl.js";
-import { loadSettings, migrate, fetchList, siteForUrl, pickerFilter, withFilter, backupValues } from "../core/runtime.js";
+import { normalizeHost, domainMatches, siteOf } from "../core/psl.js";
+import { companyOf, addHit, summary, pageCompanies } from "../core/report.js";
+import { loadSettings, migrate, fetchList, siteForUrl, pickerFilter, withFilter, backupValues, today } from "../core/runtime.js";
 import { hostMatches } from "../core/scriptlets.js";
 
 const dnr = chrome.declarativeNetRequest;
@@ -205,14 +206,14 @@ function newDocument(counts, tabId, doc, known) {
   const c = counts.get(tabId);
   // doc null: counted before this worker learnt the document (subframe block or seed), so a top-frame block adopts it
   if (c && (c.doc === doc || (c.doc === null && !known))) return Object.assign(c, { doc, known: c.known || known });
-  return counts.set(tabId, { doc, n: c?.pre?.[doc] || 0, known }).get(tabId); // blocks it made while prerendering
+  return counts.set(tabId, { doc, n: c?.pre?.[doc] || 0, co: c?.preCo?.[doc] || {}, known }).get(tabId); // blocks it made while prerendering
 }
 // A document becoming the page without starting there: a prerendered page activated, or one restored from the
 // back/forward cache. Its count is what it blocked while prerendering (0 after a restore, as Chromium's own count).
 function shownDocument(counts, tabId, doc) {
   const c = counts.get(tabId);
   if (c?.doc === doc && !c.known) c.known = true; // its first block got here first and started the count
-  else counts.set(tabId, { doc, n: c?.pre?.[doc] || 0, known: true });
+  else counts.set(tabId, { doc, n: c?.pre?.[doc] || 0, co: c?.preCo?.[doc] || {}, known: true });
 }
 
 // Registered at the top level so a block wakes the sleeping worker.
@@ -229,6 +230,11 @@ chrome.webRequest.onErrorOccurred.addListener((details) => {
     if (doc) changeTabCounts((counts) => {
       const c = counts.get(details.tabId) ?? counts.set(details.tabId, { doc: null, n: 0, known: false }).get(details.tabId);
       c.pre = { ...c.pre, [doc]: (c.pre?.[doc] || 0) + 1 };
+      const company = companyOf(hostOf(details.url));
+      if (company >= 0) {
+        const co = ((c.preCo ||= {})[doc] ||= {});
+        co[company] = (co[company] || 0) + 1;
+      }
     });
     return;
   }
@@ -238,6 +244,7 @@ chrome.webRequest.onErrorOccurred.addListener((details) => {
     const c = details.frameId === 0 && details.documentId ? newDocument(counts, details.tabId, details.documentId, false)
       : counts.get(details.tabId) ?? counts.set(details.tabId, { doc: null, n: 0, known: false }).get(details.tabId);
     c.n++;
+    countCompany(c, details);
   });
 }, { urls: ["<all_urls>"] });
 // A request answered with one of PrivaBlock's surrogates ($redirect) was blocked too; count it the same way.
@@ -249,9 +256,72 @@ chrome.webRequest.onBeforeRedirect.addListener((details) => {
     const c = details.frameId === 0 && details.documentId ? newDocument(counts, details.tabId, details.documentId, false)
       : counts.get(details.tabId) ?? counts.set(details.tabId, { doc: null, n: 0, known: false }).get(details.tabId);
     c.n++;
+    countCompany(c, details);
   });
 }, { urls: ["<all_urls>"] });
-chrome.tabs.onRemoved.addListener((tabId) => changeTabCounts((counts) => counts.delete(tabId)));
+chrome.tabs.onRemoved.addListener((tabId) => {
+  changeTabCounts((counts) => counts.delete(tabId));
+  tabSites.delete(tabId);
+});
+
+// ------------------------------------------------------------------ privacy report
+// Per page: the companies behind the requests counted above, kept in the same tabCounts entry (`co`). Per week:
+// storage.local.report (see report.js), never for private tabs or switched-off sites, nothing while it's off.
+
+function hostOf(url) {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return "";
+  }
+}
+
+function countCompany(c, details) {
+  const company = companyOf(hostOf(details.url));
+  if (company < 0) return;
+  c.co ||= {};
+  c.co[company] = (c.co[company] || 0) + 1;
+  recordWeek(details.tabId, company);
+}
+
+const tabSites = new Map(); // tabId -> promise of { site, incognito } for the tab's top page
+chrome.tabs.onUpdated.addListener((tabId, change) => {
+  if (change.url) tabSites.delete(tabId);
+});
+function tabSite(tabId) {
+  if (!tabSites.has(tabId)) {
+    tabSites.set(tabId, chrome.tabs.get(tabId).then(
+      (tab) => ({ site: siteOf(hostOf(tab.url || tab.pendingUrl || "")), incognito: tab.incognito }),
+      () => ({ site: "", incognito: true })));
+  }
+  return tabSites.get(tabId);
+}
+
+let week = null; // promise of the week, loaded once per worker life
+let weekTimer = null;
+const loadWeek = () => (week ??= chrome.storage.local.get("report").then(({ report }) => (report && typeof report === "object" ? report : {}), () => ({})));
+
+// Settings for recording, read once and again only after they change (a busy page blocks hundreds of requests).
+let reportSettings = null;
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === "local" && ("reportEnabled" in changes || "disabledSites" in changes)) reportSettings = null;
+});
+
+async function recordWeek(tabId, company) {
+  const [{ site, incognito }, settings, w] = await Promise.all([tabSite(tabId), (reportSettings ??= loadSettings(chrome.storage.local)), loadWeek()]);
+  if (!site || incognito || !settings.reportEnabled || settings.disabledSites.some((d) => domainMatches(site, d))) return;
+  addHit(w, today(), site, company);
+  weekTimer ??= setTimeout(async () => {
+    weekTimer = null;
+    // off since: nothing may come back
+    if ((await loadSettings(chrome.storage.local)).reportEnabled) chrome.storage.local.set({ report: w }).catch(() => {});
+  }, 500);
+}
+
+async function clearWeek() {
+  week = Promise.resolve({});
+  await chrome.storage.local.remove("report");
+}
 chrome.tabs.onReplaced.addListener((added, removed) => changeTabCounts((counts) => counts.delete(removed)));
 
 const SEED_RETRY_MS = 60_000; // a refused seed is tried again after this, well inside the 20 calls per 10 minutes
@@ -306,6 +376,19 @@ async function applyBadgeOption() {
 }
 
 const handlers = {
+  async getReport() {
+    const { reportEnabled } = await loadSettings(chrome.storage.local);
+    return { enabled: reportEnabled, ...summary(await loadWeek(), today()) };
+  },
+  async setReportEnabled({ enabled }) {
+    await chrome.storage.local.set({ reportEnabled: !!enabled });
+    if (!enabled) await clearWeek();
+    return { ok: true };
+  },
+  async clearReport() {
+    await clearWeek();
+    return { ok: true };
+  },
   getCapabilities: () => ({ browser: "chromium", fingerprint: false, dailyStats: false, fullLogger: false, benchmark: false, bundledLists: true }),
 
   // tabId: the popup asks about the active tab; the smoke test names one.
@@ -318,6 +401,7 @@ const handlers = {
       site, tabId: tab?.id, web: !!site,
       siteDisabled: !!site && settings.disabledSites.includes(site),
       pageBlocked,
+      companies: pageCompanies(tab ? (await loadTabCounts()).get(tab.id)?.co : {}),
       ruleCount: await enabledRuleCount(settings), loading: false,
     };
   },

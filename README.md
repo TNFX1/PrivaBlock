@@ -11,6 +11,8 @@
 
 [Install](#install) · [How it works](#how-it-works) · [Privacy](#privacy) · [Build](#build) · [Türkçe](#türkçe)
 
+Part of the PrivaApps family with [PrivaVault](https://github.com/TNFX1/PrivaVault) and [PrivaClean](https://github.com/TNFX1/PrivaClean).
+
 <img src="docs/images/popup.png" width="49%" alt="The PrivaBlock popup on a news page in the light theme: 46 requests blocked, a row of white quills, today's total, Logger and Settings"> <img src="docs/images/popup-dark.png" width="49%" alt="The same popup in the dark theme">
 
 </div>
@@ -18,10 +20,14 @@
 ## What it does
 
 - **Blocks ads and trackers** with well-known filter lists: uBlock filters, EasyList, EasyPrivacy, HaGeZi, AdGuard,
-  and the Adblock Warning Removal List against "turn off your ad blocker" walls.
+  and the Adblock Warning Removal List against "turn off your ad blocker" walls. AdGuard – Turkish is on
+  by default when your browser is in Turkish, and PrivaBlock's own *Fixes* list repairs sites the other
+  lists break or miss (Turkish TV live streams, film and series sites).
 - **Hides leftover ad boxes and sticky ad bars** on pages (site-specific and generic element hiding),
   including YouTube's ad slots, and runs the lists' procedural rules (`:has-text()`, `:upward()`…).
 - **Closes pop-up ad tabs** that pages open (`$popup` filters).
+- **Skips redirect links** (Firefox): mail click trackers and affiliate hops go straight to the real
+  address (`$urlskip`).
 - **Cleans links**: tracking parameters (`utm_*`, `fbclid`, YouTube's `si`, Instagram's `igsh`…) are removed from
   addresses before pages load (`$removeparam` filters, AdGuard – URL Tracking), and right-clicking a link
   gives *Copy clean link*.
@@ -30,6 +36,9 @@
 - **Element picker**: click any part of a page to hide it from then on (popup, or <kbd>Alt+Shift+H</kbd>).
 - **Three profiles**: Light, Balanced (default) and Strict, or pick lists one by one.
 - **Your own rules** in Adblock syntax, and any public filter list by URL.
+- **Privacy report in plain words**: the popup names the companies whose trackers were blocked on the
+  page ("6 companies: Google, Meta, Yandex +3"), and *Settings > Report* shows the last 7 days: who tried
+  most and on which sites. It stays in your browser and can be turned off.
 - **Shows what it blocked**: a count on the toolbar icon, and in the popup the page's total with a row
   of quills, one per blocked request (Firefox also shows today's total).
 - **Turn it off per site** from the switch in the popup (or a keyboard shortcut you set).
@@ -60,14 +69,18 @@ PrivaBlock works differently in the two browser families, because they give exte
 
 Supported filter syntax: network filters (`||example.com^`, `$third-party`, `$domain=`, resource types,
 `$important`, `@@` exceptions, `$popup`, `$redirect` / `$redirect-rule` to PrivaBlock's own stand-in
-resources (including a Google IMA stand-in for video players), `$badfilter`, `$generichide` / `$elemhide`),
+resources (including a Google IMA stand-in for video players), `$badfilter`, `$generichide` / `$elemhide`,
+`$removeparam`, `$urlskip` (Firefox), `$denyallow`, `$method`, `$all`), `site.*` domains (the site under any
+domain ending, for sites that keep moving),
 hosts files, element hiding both site-specific (`example.com##.ad`) and generic (`##.ad`, looked up from the
 classes and ids a page has, as uBO does), procedural
 cosmetics (`:has-text`, `:upward`, `:matches-css`, `:xpath`, `:remove`, `:style`…, also AdGuard's `#?#`)
 and scriptlets (`##+js(…)`: set-constant, abort-on-property-read/write, abort-current-script, json-prune,
 json-prune-fetch/xhr-response, json-edit (uBO's legacy JSONPath), no-setTimeout-if, no-fetch-if, no-xhr-if,
-set-cookie, remove-attr and more, with their usual aliases). Regex filters, HTML filtering, `$removeparam`, `$csp` and `v2:` JSONPath are skipped. On
-Chromium, `$redirect-rule` is skipped (declarativeNetRequest can't express it).
+set-cookie, remove-attr, href-sanitizer, set-attr, m3u-prune, xml-prune and more, with their usual aliases).
+Regex filters, HTML filtering (`##^`), `$csp` and `v2:` JSONPath are skipped. On Chromium, `$redirect-rule`,
+`$urlskip` and `$domain=site.*` network filters are skipped (declarativeNetRequest can't express them), and
+`$removeparam` takes plain parameter names only.
 
 As in uBlock Origin, filters that rewrite what a page receives or runs are accepted only from uBlock
 Origin's own lists (uBlock filters, Quick fixes, Unbreak, Privacy), never from other lists, custom lists
@@ -97,6 +110,7 @@ npm run build               # dist/firefox and dist/chromium (+ zips when `zip` 
 node tools/build.mjs --offline chromium    # rebuild from the lists already downloaded to .cache/
 node tests/browser/firefox-smoke.mjs       # real Firefox (headless): blocking, hiding, site switch
 node tests/browser/chromium-smoke.mjs --browser chromium   # same in a Chromium browser
+node tests/browser/realworld.mjs           # real sites, headless: no blocker vs PrivaBlock vs uBlock Origin
 ```
 
 ```
@@ -114,14 +128,20 @@ PrivaBlock, Firefox ve Chromium tabanlı tarayıcılarda (Chrome, Brave, Edge, H
 izleyicileri engeller. Hesap, sunucu ve analitik yoktur; ayarlar ve istatistikler tarayıcınızda kalır.
 
 - uBlock, EasyList, EasyPrivacy, HaGeZi ve AdGuard listeleri; Hafif, Dengeli ve Sıkı profiller
+- Tarayıcı Türkçeyse AdGuard Türkçe listesi kendiliğinden açık; PrivaBlock'un kendi *Düzeltmeler* listesi
+  diğer listelerin bozduğu ya da kaçırdığı siteleri onarır (Kanal D ve atv canlı yayın, film ve dizi siteleri)
 - Sayfadaki boş reklam kutularını gizleme (YouTube dahil), listelerdeki gelişmiş (procedural) kurallar
 - Reklam engelleyici uyarılarını, açılır pencereleri ve çerez bildirimlerini sayfanın içinde etkisiz
   bırakan scriptlet kuralları (`+js()`)
 - Link temizleme: `utm_*`, `fbclid`, YouTube'un `si`, Instagram'ın `igsh` gibi izleme parametreleri sayfa
-  açılmadan silinir; bir linke sağ tıklayıp *Temiz linki kopyala* ile temiz halini kopyalayabilirsiniz
+  açılmadan silinir; bir linke sağ tıklayıp *Temiz linki kopyala* ile temiz halini kopyalayabilirsiniz.
+  Firefox'ta e-posta tıklama izleyicileri gibi yönlendirme linkleri doğrudan gerçek adrese gider
 - Öğe seçici: sayfada istediğiniz yere tıklayıp gizleyin (açılır pencere veya <kbd>Alt+Shift+H</kbd>)
 - Ayarları, listeleri ve filtreleri dosyaya yedekleme ve geri yükleme
 - Kendi kurallarınız ve URL ile eklenen özel listeler
+- Sade dilde gizlilik raporu: açılır pencere, bu sayfada izleyicileri engellenen şirketleri sayar
+  ("6 şirket: Google, Meta, Yandex +3"); *Ayarlar > Rapor* son 7 günde en çok kimin, hangi sitelerde
+  denediğini gösterir. Tarayıcınızda kalır, kapatılabilir
 - Engellenen istek sayısı araç çubuğu simgesinde ve açılır pencerede; her engellenen istek için bir diken
 - Açılır penceredeki anahtarla site bazında kapatma
 - Firefox'ta isteğe bağlı parmak izi koruması (varsayılan olarak kapalı)
@@ -135,4 +155,6 @@ tarayıcılar için yukarıdaki [Install](#install) tablosuna bakın.
 
 [MPL-2.0](LICENSE). The bundled IBM Plex Sans font is under the SIL Open Font License
 ([src/ui/fonts/LICENSE-OFL.txt](src/ui/fonts/LICENSE-OFL.txt)). Filter lists belong to their authors and
-keep their own licenses.
+keep their own licenses. Company data for the privacy report: AdGuard
+[companiesdb](https://github.com/AdguardTeam/companiesdb) (CC BY-SA 4.0), in `src/core/companies-data.js`
+(`npm run update-companies`).
