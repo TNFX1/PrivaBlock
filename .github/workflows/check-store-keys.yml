@@ -17,7 +17,10 @@ jobs:
           CWS_REFRESH_TOKEN: ${{ secrets.CWS_REFRESH_TOKEN }}
           CWS_PUBLISHER_ID: ${{ secrets.CWS_PUBLISHER_ID }}
           CWS_EXTENSION_ID: ${{ secrets.CWS_EXTENSION_ID }}
-        run: for k in AMO_JWT_ISSUER AMO_JWT_SECRET CWS_CLIENT_ID CWS_CLIENT_SECRET CWS_REFRESH_TOKEN CWS_PUBLISHER_ID CWS_EXTENSION_ID; do v="${!k}"; echo "$k: ${#v} characters"; done
+        run: |
+          for k in AMO_JWT_ISSUER AMO_JWT_SECRET CWS_CLIENT_ID CWS_CLIENT_SECRET CWS_REFRESH_TOKEN CWS_PUBLISHER_ID CWS_EXTENSION_ID; do
+            v="${!k}"; echo "$k = ${#v} characters"
+          done
       - name: addons.mozilla.org
         env:
           ISS: ${{ secrets.AMO_JWT_ISSUER }}
