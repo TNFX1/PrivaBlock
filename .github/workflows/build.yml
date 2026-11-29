@@ -70,6 +70,7 @@ jobs:
           AMO_JWT_ISSUER: ${{ secrets.AMO_JWT_ISSUER }}
           AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
         run: |
+          AMO_JWT_ISSUER="$(printf '%s' "$AMO_JWT_ISSUER" | tr -d '[:space:]')"; AMO_JWT_SECRET="$(printf '%s' "$AMO_JWT_SECRET" | tr -d '[:space:]')"
           npx -y web-ext@10.8.0 sign --source-dir dist/firefox --artifacts-dir "$RUNNER_TEMP/amo" --channel listed \
             --api-key "$AMO_JWT_ISSUER" --api-secret "$AMO_JWT_SECRET" --approval-timeout 0 \
             --amo-metadata amo-metadata.json --upload-source-code "$RUNNER_TEMP/privablock-$VERSION-source.zip"
@@ -81,7 +82,10 @@ jobs:
           REFRESH_TOKEN: ${{ secrets.CWS_REFRESH_TOKEN }}
           PUBLISHER_ID: ${{ secrets.CWS_PUBLISHER_ID }}
           EXTENSION_ID: ${{ secrets.CWS_EXTENSION_ID }}
-        run: npx -y chrome-webstore-upload-cli@4.0.2 --source "dist/privablock-chromium-$VERSION.zip"
+        run: |
+          # pasted keys can carry a stray space or line break
+          for k in CLIENT_ID CLIENT_SECRET REFRESH_TOKEN PUBLISHER_ID EXTENSION_ID; do export "$k=$(printf '%s' "${!k}" | tr -d '[:space:]')"; done
+          npx -y chrome-webstore-upload-cli@4.0.2 --source "dist/privablock-chromium-$VERSION.zip"
       - name: Release fresh Chromium lists (weekly)
         if: env.LISTS_VERSION != ''
         env:

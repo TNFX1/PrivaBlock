@@ -31,6 +31,7 @@ jobs:
           node -e '
             const { createHmac, randomUUID } = require("crypto");
             const b64 = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
+            for (const k of ["ISS", "SECRET"]) process.env[k] = process.env[k].replace(/\s/g, "");
             const now = Math.floor(Date.now() / 1000);
             const body = `${b64({ alg: "HS256", typ: "JWT" })}.${b64({ iss: process.env.ISS, jti: randomUUID(), iat: now, exp: now + 60 })}`;
             const jwt = `${body}.${createHmac("sha256", process.env.SECRET).update(body).digest("base64url")}`;
@@ -50,7 +51,7 @@ jobs:
           PUBLISHER_ID: ${{ secrets.CWS_PUBLISHER_ID }}
         run: |
           node -e '
-            const e = process.env;
+            const e = Object.fromEntries(Object.entries(process.env).map(([k, v]) => [k, v.replace(/\s/g, "")])); // as build.yml does
             (async () => {
               const t = await fetch("https://oauth2.googleapis.com/token", { method: "POST", body: new URLSearchParams({ client_id: e.CLIENT_ID, client_secret: e.CLIENT_SECRET, refresh_token: e.REFRESH_TOKEN, grant_type: "refresh_token" }) });
               const tj = await t.json();
