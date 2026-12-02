@@ -1,6 +1,6 @@
 # PrivaBlock
 
-Ad and tracker blocker for Firefox and Chromium browsers (MPL-2.0). Current release: 3.4.0 (tag `v3.4.0`, GitHub release with both zips; Firefox build on AMO). Changes are listed in `docs/CHANGELOG.md`.
+Ad and tracker blocker for Firefox and Chromium browsers (MPL-2.0). Current release: 3.4.1 (tag `v3.4.1`, GitHub release with both zips; Firefox build on AMO). Changes are listed in `docs/CHANGELOG.md`.
 
 ## Layout
 
@@ -45,6 +45,6 @@ Requires Node 22 or newer.
 
 - Releases: bump `version` in `package.json` (the manifests say 0.0.0; the build fills it in), add a `docs/CHANGELOG.md` entry, push a `v*` tag; CI creates the GitHub release with both zips. AMO refuses a version number it has seen before, so never reuse one.
 - Weekly CI run (Monday 04:00 UTC, or a manual run on `main`): rebuilds Chromium with fresh lists and publishes a `lists-<version>.<YYDDD>` release with only the Chromium zip, not marked latest. Firefox fetches lists itself. CI also runs both smoke tests (Chrome for Testing via `browser-actions/setup-chrome`).
-- Stores: a `v*` tag also submits to AMO and the Chrome Web Store from CI once the keys are repository secrets (`docs/STORES.md`); without them those steps are skipped and the store is updated by hand. Chrome Web Store: 3.4.0 submitted by hand on 2026-11-29 (first review pending); a version in review blocks the next submission. The privacy policy URL that passes its check is the raw.githubusercontent.com one.
+- Stores: a `v*` tag also submits to AMO and the Chrome Web Store from CI once the keys are repository secrets (`docs/STORES.md`); without them those steps are skipped and the store is updated by hand. Chrome Web Store: 3.4.0 was rejected on 2026-11-30 for keyword spam (other products' and lists' names in the description); the description now names no other product or brand. A rejected version can't be resubmitted: a new version number is needed (3.4.1). A version in review blocks the next submission. The privacy policy URL that passes its check is the raw.githubusercontent.com one.
 - The popup's live count on Chromium also counts requests blocked by other blockers, so it can be higher than the toolbar number.
 - Chromium: clearing the toolbar count when a site is switched off from Settings > Sites has not been checked by eye.

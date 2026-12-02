@@ -1,6 +1,6 @@
 {
   "name": "privablock",
-  "version": "3.4.0",
+  "version": "3.4.1",
   "private": true,
   "type": "module",
   "description": "Ad and tracker blocker for Firefox and Chromium browsers",

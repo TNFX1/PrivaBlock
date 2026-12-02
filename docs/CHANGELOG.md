@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.4.1 — 2026-12-02
+
+- Same extension as 3.4.0, with the latest filter lists. Released so it can be sent to the Chrome Web Store
+  again (3.4.0 was turned down there for its store description, which has been rewritten). Store
+  submissions now come from CI.
+
 ## 3.4.0 — 2026-11-29
 
 - Privacy report: the popup names the companies whose trackers were blocked on the page, with what they
