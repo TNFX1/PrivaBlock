@@ -1,0 +1,40 @@
+# Sends an already released version to addons.mozilla.org (run by hand), e.g. when the tag's own
+# submission failed. Uses the Firefox zip from that GitHub release, so the store gets the exact build.
+name: Submit a release to AMO
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version without the v, e.g. 3.4.1"
+        required: true
+permissions:
+  contents: read
+jobs:
+  amo:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: v${{ inputs.version }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Release zip, notes and source
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          V: ${{ inputs.version }}
+        run: |
+          gh release download "v$V" -p "privablock-firefox-$V.zip" -D "$RUNNER_TEMP"
+          mkdir -p "$RUNNER_TEMP/ff" && unzip -q "$RUNNER_TEMP/privablock-firefox-$V.zip" -d "$RUNNER_TEMP/ff"
+          node tools/store-notes.mjs "$V" > amo-metadata.json
+          git archive --format=zip -o "$RUNNER_TEMP/privablock-$V-source.zip" "v$V"
+      - name: Submit to addons.mozilla.org
+        env:
+          AMO_JWT_ISSUER: ${{ secrets.AMO_JWT_ISSUER }}
+          AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+          V: ${{ inputs.version }}
+        run: |
+          AMO_JWT_ISSUER="$(printf '%s' "$AMO_JWT_ISSUER" | tr -d '[:space:]')"; AMO_JWT_SECRET="$(printf '%s' "$AMO_JWT_SECRET" | tr -d '[:space:]')"
+          npx -y web-ext@10.8.0 sign --source-dir "$RUNNER_TEMP/ff" --artifacts-dir "$RUNNER_TEMP/amo" --channel listed \
+            --api-key "$AMO_JWT_ISSUER" --api-secret "$AMO_JWT_SECRET" --approval-timeout 0 \
+            --amo-metadata amo-metadata.json --upload-source-code "$RUNNER_TEMP/privablock-$V-source.zip"
