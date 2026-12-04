@@ -59,6 +59,6 @@ jobs:
               const r = await fetch(`https://chromewebstore.googleapis.com/v2/publishers/${e.PUBLISHER_ID}/items/${e.EXTENSION_ID}:fetchStatus`, { headers: { Authorization: `Bearer ${tj.access_token}` } });
               const j = await r.json().catch(() => ({}));
               if (!r.ok) { console.log(`::error::Chrome Web Store answered HTTP ${r.status}: ${j.error?.message || ""}`); process.exit(1); }
-              console.log("Chrome Web Store keys work; item status:", JSON.stringify(j).slice(0, 300));
+              console.log("Chrome Web Store keys work; item status:", JSON.stringify({ ...j, publicKey: undefined }, null, 1));
             })();
           '
