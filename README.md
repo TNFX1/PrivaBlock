@@ -54,6 +54,16 @@ Part of the PrivaApps family with [PrivaVault](https://github.com/TNFX1/PrivaVau
 | Firefox (desktop and Android) | [addons.mozilla.org/firefox/addon/privablock](https://addons.mozilla.org/firefox/addon/privablock/) |
 | Chrome, Brave, Edge, Vivaldi, Helium… | Not in the Chrome Web Store yet. Download `privablock-chromium-*.zip` from [Releases](https://github.com/TNFX1/PrivaBlock/releases), unzip it, open `chrome://extensions`, turn on *Developer mode*, *Load unpacked*, pick the folder. |
 
+## Uninstall
+
+| Browser | How |
+| --- | --- |
+| Firefox (desktop) | `about:addons` → PrivaBlock → **⋯ → Remove** |
+| Firefox (Android) | Menu → **Extensions** → PrivaBlock → **Remove** |
+| Chrome, Brave, Edge, Vivaldi, Helium… | `chrome://extensions` → PrivaBlock → **Remove**, then delete the folder you unzipped |
+
+The browser deletes PrivaBlock's settings and counters together with the extension; nothing is left on disk.
+
 ## How it works
 
 PrivaBlock works differently in the two browser families, because they give extensions different tools.
