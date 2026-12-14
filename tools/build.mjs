@@ -22,6 +22,12 @@ async function copySources(browser, out) {
   await mkdir(out, { recursive: true });
   for (const dir of ["core", "content", "ui", "icons", "_locales", "redirects", "lists", browser]) await cp(`${root}src/${dir}`, `${out}/${dir}`, { recursive: true });
   await rm(`${out}/${browser}/manifest.json`);
+  // One copy of the IMA stand-in: the redirect file is also the google-ima scriptlet's body.
+  const main = `${out}/content/scriptlets-main.js`;
+  const ima = await readFile(`${root}src/redirects/google-ima.js`, "utf8");
+  const code = (await readFile(main, "utf8")).replace(/"google-ima"\(\) \{\}, \/\/ @inline redirects\/google-ima\.js/, () => `"google-ima"() {\n${ima}\n    },`);
+  if (!code.includes("class Listeners")) throw new Error("google-ima scriptlet: inline marker not found");
+  await writeFile(main, code);
   const manifest = JSON.parse(await readFile(`${root}src/${browser}/manifest.json`, "utf8"));
   manifest.version = version;
   return manifest;
@@ -97,6 +103,16 @@ async function buildChromiumRulesets(out, manifest) {
   }));
 }
 
+// Firefox downloads its lists itself; the default ones also ship in the package so a new install
+// blocks before the first download (and without network). Refreshed from the network right after.
+async function bundleStarterLists(out) {
+  const ids = Object.keys(LISTS).filter((id) => !LISTS[id].url.startsWith("/") && (PROFILES[DEFAULT_PROFILE].includes(id) || LISTS[id].lang));
+  await mkdir(`${out}/lists/starter`, { recursive: true });
+  for (const id of ids) await writeFile(`${out}/lists/starter/${id}.txt`, await listText(id, LISTS[id].url));
+  await writeFile(`${out}/lists/starter/index.json`, JSON.stringify({ built: Date.now(), ids }));
+  console.log(`  starter lists: ${ids.join(", ")}`);
+}
+
 function zip(dir, file) {
   try {
     execFileSync("zip", ["-qr", file, "."], { cwd: dir });
@@ -111,6 +127,7 @@ for (const browser of targets) {
   console.log(`${browser} ${version}`);
   const manifest = await copySources(browser, out);
   if (browser === "chromium") await buildChromiumRulesets(out, manifest);
+  else await bundleStarterLists(out);
   await writeFile(`${out}/manifest.json`, `${JSON.stringify(manifest, null, 2)}\n`);
   zip(out, `${root}dist/privablock-${browser}-${version}.zip`);
 }

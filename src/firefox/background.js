@@ -33,6 +33,19 @@ const state = {
 
 // ------------------------------------------------------------------ filter lists
 
+// Default lists copied into the package by tools/build.mjs (lists/starter/), for first run and offline.
+let starterIndex;
+async function starterList(id) {
+  starterIndex ??= fetch(browser.runtime.getURL("lists/starter/index.json")).then((r) => r.json()).catch(() => ({ ids: [] }));
+  const { built, ids } = await starterIndex;
+  if (!ids.includes(id)) return null;
+  try {
+    return { text: await fetchList(browser.runtime.getURL(`lists/starter/${id}.txt`)), updated: built };
+  } catch {
+    return null;
+  }
+}
+
 async function cachedOrFetched(id, url, force, anyAge = false) {
   // Lists shipped inside the extension change only with an update: always read the packaged copy.
   if (url.startsWith("/")) return { text: await fetchList(url), updated: Date.now(), source: "bundled" };
@@ -40,6 +53,14 @@ async function cachedOrFetched(id, url, force, anyAge = false) {
   const cached = (await browser.storage.local.get(key))[key];
   const fresh = cached && (anyAge || Date.now() - cached.updated < REFRESH_AFTER_MS);
   if (cached && fresh && !force) return { text: cached.text, updated: cached.updated, source: "cache" };
+  // First run: the copy packaged at build time blocks at once; the stale date gets it refreshed right after.
+  if (!cached && !force) {
+    const entry = await starterList(id);
+    if (entry) {
+      await browser.storage.local.set({ [key]: entry });
+      return { ...entry, source: "starter" };
+    }
+  }
   try {
     const text = await fetchList(url);
     const entry = { text, updated: Date.now() };
@@ -47,6 +68,8 @@ async function cachedOrFetched(id, url, force, anyAge = false) {
     return { ...entry, source: "network" };
   } catch (error) {
     if (cached) return { text: cached.text, updated: cached.updated, source: "stale", error: String(error.message || error) };
+    const entry = await starterList(id);
+    if (entry) return { ...entry, source: "stale", error: String(error.message || error) };
     throw error;
   }
 }

@@ -38,6 +38,7 @@ const NAMES = {
   "prevent-bab": ["nobab", "bab-defuser"],
   "prevent-fab": ["nofab", "prevent-fab-3.2.0", "fuckadblock.js-3.2.0"],
   "popads-dummy": [],
+  "google-ima": ["google-ima.js", "google-ima3"],
   "href-sanitizer": ["urlskip"],
   "set-attr": [],
   "set-cookie-reload": [],

@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Firefox: the default lists ship inside the extension, so a new install blocks from the first page,
+  also without network. They are replaced by fresh downloads right after.
+- New scriptlet `google-ima` (also `google-ima.js`, `google-ima3`): the page gets PrivaBlock's IMA SDK
+  stand-in, which answers every ad request with "no ads". 36 list rules that were ignored before
+  (video players such as tabii.com's).
+
 ## 3.4.1 — 2026-12-02
 
 - Same extension as 3.4.0, with the latest filter lists. Released so it can be sent to the Chrome Web Store

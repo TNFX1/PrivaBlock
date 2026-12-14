@@ -899,6 +899,10 @@
       }
     },
 
+    // The Google IMA SDK stand-in (every ad request answered "no ads"), for pages whose player needs the
+    // SDK that the lists block. Its body is src/redirects/google-ima.js, put here by tools/build.mjs.
+    "google-ima"() {}, // @inline redirects/google-ima.js
+
     // Pages that wait for PopAds to load before showing anything get a PopAds that has "loaded".
     "popads-dummy"() {
       trapProperty(win, "PopAds", { get: () => ({}) });

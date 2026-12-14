@@ -6,7 +6,10 @@ import vm from "node:vm";
 import { readFileSync } from "node:fs";
 import { parseScriptletCall } from "../src/core/scriptlets.js";
 
-const CODE = readFileSync(new URL("../src/content/scriptlets-main.js", import.meta.url), "utf8");
+// As tools/build.mjs does: the google-ima scriptlet's body is the IMA redirect file.
+const IMA = readFileSync(new URL("../src/redirects/google-ima.js", import.meta.url), "utf8");
+const CODE = readFileSync(new URL("../src/content/scriptlets-main.js", import.meta.url), "utf8")
+  .replace(/"google-ima"\(\) \{\}, \/\/ @inline redirects\/google-ima\.js/, () => `"google-ima"() {\n${IMA}\n},`);
 
 /** A fresh "page" that has run the given filter calls (`+js(...)` bodies, as a trusted list). */
 function page(bodies, responses = {}, extra = {}) {
@@ -193,4 +196,9 @@ test("set-local-storage-item: $remove$ with a /regex/ key removes every matching
   const proxy = new Proxy(store, { get: (o, k) => (k in localStorage ? localStorage[k] : o[k]), ownKeys: (o) => Reflect.ownKeys(o), getOwnPropertyDescriptor: (o, k) => Reflect.getOwnPropertyDescriptor(o, k) });
   page(["set-local-storage-item, /^totalPlayTime/, $remove$"], {}, { globals: { localStorage: proxy } });
   assert.deepEqual(Object.keys(store), ["keep"]);
+});
+
+test("google-ima: the page gets the IMA SDK stand-in", () => {
+  const run = page(["google-ima"]);
+  assert.equal(run(`typeof window.google.ima.AdsLoader + typeof window.google.ima.AdDisplayContainer`), "functionfunction");
 });
