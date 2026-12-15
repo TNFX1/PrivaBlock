@@ -20,8 +20,9 @@ Part of the PrivaApps family with [PrivaVault](https://github.com/TNFX1/PrivaVau
 ## What it does
 
 - **Blocks ads and trackers** with well-known filter lists: uBlock filters, EasyList, EasyPrivacy, HaGeZi, AdGuard,
-  and the Adblock Warning Removal List against "turn off your ad blocker" walls. AdGuard – Turkish is on
-  by default when your browser is in Turkish, and PrivaBlock's own *Fixes* list repairs sites the other
+  and the Adblock Warning Removal List against "turn off your ad blocker" walls. AdGuard – Turkish and
+  PrivaBlock – Türkiye (KVKK and cookie notices on Turkish sites) are on by default when your browser is
+  in Turkish, and PrivaBlock's own *Fixes* list repairs sites the other
   lists break or miss (Turkish TV live streams, film and series sites).
 - **Hides leftover ad boxes and sticky ad bars** on pages (site-specific and generic element hiding),
   including YouTube's ad slots, and runs the lists' procedural rules (`:has-text()`, `:upward()`…).
@@ -139,7 +140,8 @@ PrivaBlock, Firefox ve Chromium tabanlı tarayıcılarda (Chrome, Brave, Edge, H
 izleyicileri engeller. Hesap, sunucu ve analitik yoktur; ayarlar ve istatistikler tarayıcınızda kalır.
 
 - uBlock, EasyList, EasyPrivacy, HaGeZi ve AdGuard listeleri; Hafif, Dengeli ve Sıkı profiller
-- Tarayıcı Türkçeyse AdGuard Türkçe listesi kendiliğinden açık; PrivaBlock'un kendi *Düzeltmeler* listesi
+- Tarayıcı Türkçeyse AdGuard Türkçe listesi ve Türk sitelerindeki KVKK/çerez uyarılarını gizleyen PrivaBlock – Türkiye
+  listesi kendiliğinden açık; PrivaBlock'un kendi *Düzeltmeler* listesi
   diğer listelerin bozduğu ya da kaçırdığı siteleri onarır (Kanal D ve atv canlı yayın, film ve dizi siteleri)
 - Sayfadaki boş reklam kutularını gizleme (YouTube dahil), listelerdeki gelişmiş (procedural) kurallar
 - Reklam engelleyici uyarılarını, açılır pencereleri ve çerez bildirimlerini sayfanın içinde etkisiz

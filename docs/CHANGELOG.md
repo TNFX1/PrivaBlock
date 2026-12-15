@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- New list **PrivaBlock – Türkiye**, on by default when the browser is in Turkish: hides the KVKK and
+  cookie notices that stayed on screen on Turkish sites (Sözcü, Haber7, Sporx, Ajansspor, Turkuvaz sites
+  such as Takvim and Sabah). Hiding a notice gives no consent.
+
 ## 3.4.2 — 2026-12-15
 
 - Firefox: the default lists ship inside the extension, so a new install blocks from the first page,

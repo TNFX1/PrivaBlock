@@ -466,3 +466,12 @@ test("store notes: one changelog section, without backticks", async () => {
   assert.equal(releaseNotes(log, "3.3.0"), "- Old");
   assert.equal(releaseNotes(log, "3.4"), "");
 });
+
+test("PrivaBlock – Türkiye is on for Turkish browsers only and every rule parses", async () => {
+  const { readFile } = await import("node:fs/promises");
+  assert.ok(enabledLists("balanced", {}, "tr").includes("privablockTurkiye"));
+  assert.ok(!enabledLists("balanced", {}, "en").includes("privablockTurkiye"));
+  const text = await readFile(new URL("../src/lists/turkiye.txt", import.meta.url), "utf8");
+  const rules = text.split("\n").filter((l) => l.trim() && !l.startsWith("!"));
+  assert.equal(parseList(text, "privablockTurkiye").cosmetic.length, rules.length);
+});

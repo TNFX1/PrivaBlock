@@ -1,0 +1,16 @@
+! Title: PrivaBlock – Türkiye
+! KVKK / cookie notices and corner pop-ups on Turkish sites that the bundled lists leave on screen.
+! On by default when the browser's language is Turkish, like AdGuard Turkish. Hiding a notice gives no consent.
+! Checked headless on 2026-12-16 (tests/browser/realworld.mjs). Keep each rule narrow.
+!
+! Notices shared by several sites of one publisher
+! Turkuvaz sites (takvim, sabah, ahaber, atv…): the bar along the bottom
+##.veriAltBar
+! The "bik" KVKK box (haber7 and other sites using the same script)
+##.bik-cerez-bildirimi
+!
+! One site each
+sozcu.com.tr##.cookie-message
+haber7.com##.cookie-message
+sporx.com###cookieTextLayer
+ajansspor.com##div.fixed.z-50:has-text(Çerez Tercihleri)

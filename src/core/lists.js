@@ -18,6 +18,8 @@ export const LISTS = {
   antiAdblock: { group: "annoyances", name: "Adblock Warning Removal List", url: "https://easylist-downloads.adblockplus.org/antiadblockfilters.txt" },
   // Regional lists: on by default when the browser's UI language matches `lang` (as uBO does).
   adguardTurkish: { group: "regional", lang: "tr", name: "AdGuard – Turkish", url: "https://filters.adtidy.org/extension/ublock/filters/13.txt" },
+  // PrivaBlock's own notes for Turkish sites (KVKK/cookie notices the other lists miss); shipped inside the extension.
+  privablockTurkiye: { group: "regional", lang: "tr", name: "PrivaBlock – Türkiye", url: "/lists/turkiye.txt" },
   // PrivaBlock's own small fixes for what the other lists break or miss; shipped inside the extension.
   privablockFixes: { group: "compatibility", name: "PrivaBlock – Fixes", url: "/lists/fixes.txt" },
 };
