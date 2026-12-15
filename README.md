@@ -71,7 +71,7 @@ PrivaBlock works differently in the two browser families, because they give exte
 | | Firefox | Chromium |
 | --- | --- | --- |
 | Engine | Every request is checked by PrivaBlock (blocking `webRequest`, Manifest V2) | The browser applies rule sets compiled from the lists (`declarativeNetRequest`, Manifest V3) |
-| Filter lists | Downloaded from their publishers, refreshed daily | Built into the extension, refreshed with each PrivaBlock release (rebuilt weekly) |
+| Filter lists | Downloaded from their publishers, refreshed daily; the default lists also ship inside, so a new install blocks from the first page, even offline | Built into the extension, refreshed with each PrivaBlock release (rebuilt weekly) |
 | Your filters & custom lists | Unlimited | Up to the browser's 30,000-rule limit (you're told when it's reached) |
 | Logger | Every request, allowed or blocked, with the matching filter | Blocked requests and the list that blocked them (Chromium doesn't report the address) |
 | Blocked count | Counted by PrivaBlock as it blocks | Toolbar: the browser's own count. Popup: counted live from blocked-request events (`webRequest`, read-only), which also include requests blocked by other content blockers |
@@ -87,7 +87,8 @@ classes and ids a page has, as uBO does), procedural
 cosmetics (`:has-text`, `:upward`, `:matches-css`, `:xpath`, `:remove`, `:style`…, also AdGuard's `#?#`)
 and scriptlets (`##+js(…)`: set-constant, abort-on-property-read/write, abort-current-script, json-prune,
 json-prune-fetch/xhr-response, json-edit (uBO's legacy JSONPath), no-setTimeout-if, no-fetch-if, no-xhr-if,
-set-cookie, remove-attr, href-sanitizer, set-attr, m3u-prune, xml-prune and more, with their usual aliases).
+set-cookie, remove-attr, href-sanitizer, set-attr, m3u-prune, xml-prune, google-ima (a stand-in video-ad SDK that
+answers every ad request with "no ads") and more, with their usual aliases).
 Regex filters, HTML filtering (`##^`), `$csp` and `v2:` JSONPath are skipped. On Chromium, `$redirect-rule`,
 `$urlskip` and `$domain=site.*` network filters are skipped (declarativeNetRequest can't express them), and
 `$removeparam` takes plain parameter names only.
@@ -142,7 +143,8 @@ izleyicileri engeller. Hesap, sunucu ve analitik yoktur; ayarlar ve istatistikle
   diğer listelerin bozduğu ya da kaçırdığı siteleri onarır (Kanal D ve atv canlı yayın, film ve dizi siteleri)
 - Sayfadaki boş reklam kutularını gizleme (YouTube dahil), listelerdeki gelişmiş (procedural) kurallar
 - Reklam engelleyici uyarılarını, açılır pencereleri ve çerez bildirimlerini sayfanın içinde etkisiz
-  bırakan scriptlet kuralları (`+js()`)
+  bırakan scriptlet kuralları (`+js()`); video oynatıcılardaki reklam isteklerine "reklam yok" diyen `google-ima`
+- Firefox'ta varsayılan listeler eklentinin içinde gelir: yeni kurulumda ilk sayfadan, internet olmasa bile engeller
 - Link temizleme: `utm_*`, `fbclid`, YouTube'un `si`, Instagram'ın `igsh` gibi izleme parametreleri sayfa
   açılmadan silinir; bir linke sağ tıklayıp *Temiz linki kopyala* ile temiz halini kopyalayabilirsiniz.
   Firefox'ta e-posta tıklama izleyicileri gibi yönlendirme linkleri doğrudan gerçek adrese gider
