@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 3.4.2 — 2026-12-15
 
 - Firefox: the default lists ship inside the extension, so a new install blocks from the first page,
   also without network. They are replaced by fresh downloads right after.
