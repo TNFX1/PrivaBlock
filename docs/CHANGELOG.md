@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 3.4.3 — 2026-12-16
 
 - New list **PrivaBlock – Türkiye**, on by default when the browser is in Turkish: hides the KVKK and
   cookie notices that stayed on screen on Turkish sites (Sözcü, Haber7, Sporx, Ajansspor, Turkuvaz sites
