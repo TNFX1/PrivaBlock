@@ -1,0 +1,34 @@
+# Sends an already released version to the Chrome Web Store (run by hand), e.g. when the tag's own
+# submission failed because an earlier version was still in review. Uses the Chromium zip from that release.
+name: Submit a release to the Chrome Web Store
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version without the v, e.g. 3.4.5"
+        required: true
+permissions:
+  contents: read
+jobs:
+  cws:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Release zip
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          V: ${{ inputs.version }}
+        run: gh release download "v$V" -R "$GITHUB_REPOSITORY" -p "privablock-chromium-$V.zip" -D "$RUNNER_TEMP"
+      - name: Submit to the Chrome Web Store
+        env:
+          CLIENT_ID: ${{ secrets.CWS_CLIENT_ID }}
+          CLIENT_SECRET: ${{ secrets.CWS_CLIENT_SECRET }}
+          REFRESH_TOKEN: ${{ secrets.CWS_REFRESH_TOKEN }}
+          PUBLISHER_ID: ${{ secrets.CWS_PUBLISHER_ID }}
+          EXTENSION_ID: ${{ secrets.CWS_EXTENSION_ID }}
+          V: ${{ inputs.version }}
+        run: |
+          for k in CLIENT_ID CLIENT_SECRET REFRESH_TOKEN PUBLISHER_ID EXTENSION_ID; do export "$k=$(printf '%s' "${!k}" | tr -d '[:space:]')"; done
+          npx -y chrome-webstore-upload-cli@4.0.2 --source "$RUNNER_TEMP/privablock-chromium-$V.zip"

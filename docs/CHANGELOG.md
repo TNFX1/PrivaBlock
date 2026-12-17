@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.4.5 — 2026-12-17
+
+- Popup: the "data not downloaded" line no longer runs into the row of quills.
+
 ## 3.4.4 — 2026-12-17
 
 - Cookie banners: where a site uses a known consent tool, PrivaBlock now presses its *Reject all* button

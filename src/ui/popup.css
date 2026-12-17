@@ -66,4 +66,6 @@ button.row:hover { color: var(--accent); }
 .trial .toggles button { white-space: normal; }
 .trial p { margin: 0; }
 .trial a { color: var(--accent); font-size: 0.9em; }
-.saved { margin: 2px 0 0; color: var(--muted); font-size: 0.92em; }
+/* The estimate sits under the caption; the room for the quill strip moves below it. */
+#caption:has(+ .saved:not([hidden])) { padding-bottom: 0; }
+.saved { margin: 2px 0 0; padding-bottom: 34px; color: var(--pale); font-size: 0.92em; opacity: 0.85; }
