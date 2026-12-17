@@ -4,7 +4,7 @@ import { siteOf, sameSite } from "../src/core/psl.js";
 import { parseList, parseNetworkFilter, badfiltersOf } from "../src/core/filters.js";
 import { Engine, patternToken } from "../src/core/engine.js";
 import { listToRules, filterToRule, removeparamRules } from "../src/core/dnr.js";
-import { enabledLists, PROFILES } from "../src/core/lists.js";
+import { enabledLists, PROFILES, LISTS, tooManyLists } from "../src/core/lists.js";
 import { quillCount, quillShape } from "../src/core/quills.js";
 import { loadSettings, pickerFilter, withFilter, backupOf, backupValues } from "../src/core/runtime.js";
 import { parseScriptletCall, scriptletData, scriptletShards, hostMatches } from "../src/core/scriptlets.js";
@@ -474,4 +474,10 @@ test("PrivaBlock – Türkiye is on for Turkish browsers only and every rule par
   const text = await readFile(new URL("../src/lists/turkiye.txt", import.meta.url), "utf8");
   const rules = text.split("\n").filter((l) => l.trim() && !l.startsWith("!"));
   assert.equal(parseList(text, "privablockTurkiye").cosmetic.length, rules.length);
+});
+
+test("the many-lists warning stays off for every profile, also with Turkish lists", () => {
+  for (const profile of Object.keys(PROFILES)) assert.equal(tooManyLists(enabledLists(profile, {}, "tr")), false, profile);
+  const extra = Object.keys(LISTS).filter((id) => LISTS[id].group !== "regional" && !PROFILES.strict.includes(id))[0];
+  assert.equal(tooManyLists([...PROFILES.strict, extra]), true);
 });

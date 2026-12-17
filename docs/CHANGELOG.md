@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Settings > Lists no longer warns "Many lists are on" with the Balanced profile (it did whenever the browser
+  language added regional lists). The warning now shows only when more lists are on than Strict turns on.
+
 ## 3.4.3 — 2026-12-16
 
 - New list **PrivaBlock – Türkiye**, on by default when the browser is in Turkish: hides the KVKK and

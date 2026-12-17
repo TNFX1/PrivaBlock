@@ -43,6 +43,11 @@ export function uiLanguage() {
   }
 }
 
+/** True once more lists are on than Strict turns on (regional lists don't count: the browser language adds them). */
+export function tooManyLists(enabled) {
+  return enabled.filter((id) => LISTS[id]?.group !== "regional").length > PROFILES.strict.length;
+}
+
 /** Enabled list ids: the profile, plus regional lists for the UI language; explicit per-list choices win. */
 export function enabledLists(profile, overrides = {}, lang = uiLanguage()) {
   const base = new Set(PROFILES[profile] || PROFILES[DEFAULT_PROFILE]);

@@ -1,5 +1,5 @@
 import { api, t, applyI18n, send, $, el, formatNumber, formatTime, switchControl } from "./common.js";
-import { LISTS, GROUPS, PROFILES } from "../core/lists.js";
+import { LISTS, GROUPS, PROFILES, tooManyLists } from "../core/lists.js";
 import { backupOf } from "../core/runtime.js";
 
 let caps = {};
@@ -84,7 +84,7 @@ function renderLists() {
         switchControl(enabled.has(id), (on) => change("setList", { id, enabled: on }), LISTS[id].name)));
     }
   }
-  const many = settings.enabled.length >= 10;
+  const many = tooManyLists(settings.enabled);
   $("listWarning").hidden = !many && !settings.staticError;
   $("listWarning").textContent = settings.staticError ? t("staticLimit") : t("manyLists");
 }
