@@ -7,6 +7,10 @@ on:
       version:
         description: "Version without the v, e.g. 3.4.5"
         required: true
+      cancel_review:
+        description: "First cancel the version now in review (the store refuses a new one until then)"
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -21,6 +25,27 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           V: ${{ inputs.version }}
         run: gh release download "v$V" -R "$GITHUB_REPOSITORY" -p "privablock-chromium-$V.zip" -D "$RUNNER_TEMP"
+      - name: Cancel the submission in review
+        if: inputs.cancel_review
+        env:
+          CLIENT_ID: ${{ secrets.CWS_CLIENT_ID }}
+          CLIENT_SECRET: ${{ secrets.CWS_CLIENT_SECRET }}
+          REFRESH_TOKEN: ${{ secrets.CWS_REFRESH_TOKEN }}
+          PUBLISHER_ID: ${{ secrets.CWS_PUBLISHER_ID }}
+          EXTENSION_ID: ${{ secrets.CWS_EXTENSION_ID }}
+        run: |
+          node -e '
+            const e = Object.fromEntries(Object.entries(process.env).map(([k, v]) => [k, v.replace(/\s/g, "")]));
+            (async () => {
+              const t = await fetch("https://oauth2.googleapis.com/token", { method: "POST", body: new URLSearchParams({ client_id: e.CLIENT_ID, client_secret: e.CLIENT_SECRET, refresh_token: e.REFRESH_TOKEN, grant_type: "refresh_token" }) });
+              const tj = await t.json();
+              if (!t.ok) { console.log(`::error::Google refused the refresh token: ${tj.error}`); process.exit(1); }
+              const r = await fetch(`https://chromewebstore.googleapis.com/v2/publishers/${e.PUBLISHER_ID}/items/${e.EXTENSION_ID}:cancelSubmission`, { method: "POST", headers: { Authorization: `Bearer ${tj.access_token}` } });
+              const j = await r.json().catch(() => ({}));
+              if (!r.ok) { console.log(`::error::Chrome Web Store answered HTTP ${r.status}: ${j.error?.message || ""}`); process.exit(1); }
+              console.log("Submission in review cancelled");
+            })();
+          '
       - name: Submit to the Chrome Web Store
         env:
           CLIENT_ID: ${{ secrets.CWS_CLIENT_ID }}
