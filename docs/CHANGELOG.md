@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 3.4.4 — 2026-12-17
 
 - Cookie banners: where a site uses a known consent tool, PrivaBlock now presses its *Reject all* button
   (before, the banner was only hidden, which gives the site no answer). Settings > *Reject cookie banners*.
@@ -22,7 +22,7 @@
 - Fewer "turn off your ad blocker" walls: new scriptlets `trusted-suppress-native-method`,
   `trusted-override-element-method`, `trusted-create-html` and `prevent-innerHTML` (about 60 list rules).
 - Firefox: trackers hidden under a site's own subdomain (`metrics.site.com` pointing to a tracker by DNS
-  alias) are now blocked, as in uBlock Origin. Needs the `dns` permission.
+  alias) are now blocked. Needs the `dns` permission.
 - Firefox: regex rules with lookahead (about 50) and `@@…$redirect-rule` exceptions (46) now work.
 - Chromium: regex rules the browser's engine refuses are left out one by one; about 30 of them, tied to
   particular sites, are kept in a looser form it accepts.
