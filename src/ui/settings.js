@@ -132,6 +132,7 @@ async function refresh() {
   if (d?.truncated) $("dynamicLimit").textContent = t("dynamicLimit", formatNumber(d.max), formatNumber(d.truncated));
   $("fingerprint").checked = settings.fingerprint;
   $("showBadge").checked = settings.showBadge;
+  $("cookieReject").checked = settings.cookieReject;
   await renderReport();
   if (caps.dailyStats) {
     const s = await send("getStats");
@@ -170,6 +171,7 @@ async function renderReport() {
 $("reportEnabled").addEventListener("change", (event) => change("setReportEnabled", { enabled: event.target.checked }));
 $("clearReport").addEventListener("click", () => change("clearReport", {}, t("reportCleared")));
 $("showBadge").addEventListener("change", (event) => change("setShowBadge", { enabled: event.target.checked }));
+$("cookieReject").addEventListener("change", (event) => change("setCookieReject", { enabled: event.target.checked }));
 $("exportSettings").addEventListener("click", () => {
   const blob = new Blob([`${JSON.stringify(backupOf(settings), null, 2)}\n`], { type: "application/json" });
   const link = el("a", { href: URL.createObjectURL(blob), download: `privablock-backup-${new Date().toISOString().slice(0, 10)}.json` });

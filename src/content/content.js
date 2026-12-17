@@ -72,6 +72,7 @@
     const selectors = response.selectors.slice(0, MAX_SELECTORS);
     inject("privablock-cosmetic", selectors);
     if (response.scriptlets?.length) handOff(response.scriptlets);
+    if (response.consent) globalThis.privablockConsent?.();
     if (response.procedural?.length) {
       globalThis.privablockProcedural?.(response.procedural, (count) => api.runtime.sendMessage({ type: "recordCosmetic", count }).catch(() => {}));
     }

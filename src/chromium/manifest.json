@@ -46,6 +46,7 @@
       ],
       "js": [
         "content/procedural.js",
+        "content/consent.js",
         "content/content.js"
       ],
       "all_frames": true,
@@ -85,12 +86,16 @@
     },
     "toggle-site": {
       "description": "__MSG_commandToggle__"
+    },
+    "zap-element": {
+      "description": "__MSG_commandZap__"
     }
   },
   "web_accessible_resources": [
     {
       "resources": [
-        "redirects/*"
+        "redirects/*",
+        "ui/blocked.html"
       ],
       "matches": [
         "<all_urls>"

@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import { siteOf, sameSite } from "../src/core/psl.js";
 import { parseList, parseNetworkFilter, badfiltersOf } from "../src/core/filters.js";
 import { Engine, patternToken } from "../src/core/engine.js";
-import { listToRules, filterToRule, removeparamRules } from "../src/core/dnr.js";
+import { listToRules, filterToRule, removeparamRules, siteSwitchRules, relaxedRegexRule } from "../src/core/dnr.js";
 import { enabledLists, PROFILES, LISTS, tooManyLists } from "../src/core/lists.js";
 import { quillCount, quillShape } from "../src/core/quills.js";
-import { loadSettings, pickerFilter, withFilter, backupOf, backupValues } from "../src/core/runtime.js";
+import { loadSettings, pickerFilter, withFilter, backupOf, backupValues, switchOn, withSwitch } from "../src/core/runtime.js";
 import { parseScriptletCall, scriptletData, scriptletShards, hostMatches } from "../src/core/scriptlets.js";
 import { parseProcedural, isProcedural } from "../src/core/procedural.js";
 import { parseCosmeticFilter } from "../src/core/filters.js";
@@ -67,11 +67,32 @@ test("bare host names are host filters (uBlock Origin semantics)", () => {
   assert.deepEqual(rules, [{ id: 1, priority: 1, action: { type: "block" }, condition: { requestDomains: ["a.tracker.com", "b.tracker.com"], resourceTypes: ["image"] } }]);
 });
 
-test("regex filters and unknown options are skipped, not misapplied", () => {
-  assert.equal(parseNetworkFilter("/ad[0-9]+/", "t"), null);
-  assert.equal(parseNetworkFilter("||x.com^$csp=script-src 'none'", "t"), null);
-  const p = parseList("/ad[0-9]+/\n||x.com^$header=via\n##+js(nowoif)\nexample.com##+js(no-such-scriptlet)", "t");
+test("unknown options and unsupported regexes are skipped, not misapplied", () => {
+  // Lookahead and backreferences: Firefox's engine runs them; Chromium's RE2 can't, so no DNR rule.
+  assert.equal(engineFor(["/\\/(?=[a-z]*[0-9])[a-z0-9]{8}\\.js$/"]).match({ url: "https://cdn.x.com/ab12cd34.js", requestHost: "cdn.x.com", pageHost: "x.com", type: "script" }).block, true);
+  assert.equal(filterToRule(parseNetworkFilter("/(?=ads)x/", "t")), null);
+  assert.equal(filterToRule(parseNetworkFilter("/a(b)\\1/", "t")), null);
+  assert.equal(parseNetworkFilter("/[unclosed/", "t"), null);
+  const p = parseList("/[unclosed/\n||x.com^$header=via\n##+js(nowoif)\nexample.com##+js(no-such-scriptlet)", "t");
   assert.equal(p.unsupported, 4);
+});
+
+test("regex network filters", () => {
+  const e = engineFor([
+    "/\\/ad[0-9]+\\.js$/$script",
+    "/^https:\\/\\/cdn\\.[a-z]+\\.com\\/pop\\//$script,domain=movies.example",
+    "/track\\?id=\\d+$/",
+    "@@/track\\?id=42$/$domain=ok.example",
+  ].join("\n"));
+  assert.equal(e.match(req("https://a.net/x/ad12.js", "site.example")).block, true);
+  assert.equal(e.match(req("https://a.net/x/ad12.js?v=1", "site.example")).block, false); // "$" inside the regex, not options
+  assert.equal(e.match(req("https://a.net/x/adx.js", "site.example")).block, false);
+  assert.equal(e.match(req("https://cdn.foo.com/pop/a.js", "movies.example")).block, true);
+  assert.equal(e.match(req("https://cdn.foo.com/pop/a.js", "www.movies.example")).block, true);
+  assert.equal(e.match(req("https://cdn.foo.com/pop/a.js", "other.example")).block, false); // $domain= keeps it on its pages
+  assert.equal(e.match(req("https://t.net/track?id=7", "a.example", "image")).block, true);
+  assert.equal(e.match(req("https://t.net/track?id=42", "ok.example", "image")).block, false); // regex exception
+  assert.equal(e.match(req("https://T.NET/TRACK?ID=7", "a.example", "image")).block, true); // case-insensitive unless match-case
 });
 
 test("cosmetic: host exclusions and #@# exceptions", () => {
@@ -172,7 +193,7 @@ test("procedural filters parse to tasks; plain CSS stays CSS", () => {
   assert.equal(parseProcedural(".b:style(background: url(x))"), null);
   assert.equal(parseProcedural(".b:remove():has-text(x)"), null);
   assert.equal(parseProcedural(".b:others()"), null);
-  assert.equal(parseCosmeticFilter("x.com##^script:has-text(ad)", "t"), null);
+  assert.equal(parseCosmeticFilter("x.com##^script:has-text(ad)", "t").kind, "htmlFilter"); // HTML filtering (Firefox)
 });
 
 test("procedural rules and their exceptions in the engine", () => {
@@ -480,4 +501,107 @@ test("the many-lists warning stays off for every profile, also with Turkish list
   for (const profile of Object.keys(PROFILES)) assert.equal(tooManyLists(enabledLists(profile, {}, "tr")), false, profile);
   const extra = Object.keys(LISTS).filter((id) => LISTS[id].group !== "regional" && !PROFILES.strict.includes(id))[0];
   assert.equal(tooManyLists([...PROFILES.strict, extra]), true);
+});
+
+test("$csp filters add a policy to pages and frames, exceptions take it away", () => {
+  const e = engineFor([
+    "||bad.example^$csp=script-src 'none'",
+    "$csp=worker-src 'none',domain=video.example",
+    "||frames.example^$subdocument,csp=sandbox allow-scripts",
+    "@@||bad.example/ok/$csp",
+    "@@||video.example/live/$csp=worker-src 'none'",
+  ].join("\n"));
+  const doc = (url, page = new URL(url).hostname) => e.cspFor({ url, requestHost: new URL(url).hostname, pageHost: page, type: "document" });
+  assert.deepEqual(doc("https://bad.example/page"), ["script-src 'none'"]);
+  assert.deepEqual(doc("https://bad.example/ok/page"), []);
+  assert.deepEqual(doc("https://video.example/watch"), ["worker-src 'none'"]);
+  assert.deepEqual(doc("https://video.example/live/1"), []);
+  assert.deepEqual(doc("https://other.example/"), []);
+  assert.deepEqual(e.cspFor({ url: "https://frames.example/f", requestHost: "frames.example", pageHost: "a.example", type: "subdocument" }), ["sandbox allow-scripts"]);
+  assert.deepEqual(doc("https://frames.example/f"), []); // $subdocument: frames only
+  assert.equal(e.match(req("https://bad.example/x.js", "a.example")).block, false); // a $csp filter blocks nothing
+});
+
+test("Chromium: regex filters become regexFilter rules", () => {
+  const { rules } = listToRules(parseList("/\\/ad[0-9]+\\.js$/$script,domain=a.com\n@@/x\\?id=1$/", "t"));
+  assert.deepEqual(rules.map((r) => [r.action.type, r.condition.regexFilter, r.condition.initiatorDomains]), [["block", "\\/ad[0-9]+\\.js$", ["a.com"]], ["allow", "x\\?id=1$", undefined]]);
+});
+
+test("Chromium: $csp filters become header rules on pages (by address) and frames (by page)", () => {
+  const { rules } = listToRules(parseList("$csp=worker-src 'none',domain=v.example\n@@||v.example/live/$csp", "t"));
+  const add = rules.filter((r) => r.action.type === "modifyHeaders");
+  assert.deepEqual(add.map((r) => [r.condition.resourceTypes[0], r.condition.requestDomains, r.condition.initiatorDomains]), [["main_frame", ["v.example"], undefined], ["sub_frame", undefined, ["v.example"]]]);
+  assert.equal(add[0].action.responseHeaders[0].value, "worker-src 'none'");
+  const allow = rules.filter((r) => r.action.type === "allow");
+  assert.equal(allow.length, 2);
+  assert.ok(allow.every((r) => r.priority > add[0].priority && r.condition.urlFilter === "||v.example/live/"));
+});
+
+test("per-site switches: stored per site, rules for Chromium", () => {
+  let sw = withSwitch({}, "noScript", "news.example", true);
+  sw = withSwitch(sw, "noFonts", "news.example", true);
+  const settings = { siteSwitches: sw };
+  assert.equal(switchOn(settings, "noScript", "www.news.example"), true);
+  assert.equal(switchOn(settings, "noMedia", "news.example"), false);
+  assert.equal(switchOn(settings, "noScript", "other.example"), false);
+  assert.deepEqual(withSwitch(sw, "noScript", "news.example", false).noScript, []);
+  const rules = siteSwitchRules(sw);
+  assert.deepEqual(rules.map((r) => [r.action.type, r.condition.resourceTypes[0]]), [["modifyHeaders", "main_frame"], ["modifyHeaders", "sub_frame"], ["block", "font"]]);
+  assert.ok(rules.every((r) => r.priority > 100)); // above "protection off for this site"
+  assert.deepEqual(backupValues({ ...backupOf({ siteSwitches: sw }), app: "PrivaBlock", backup: 1 }).siteSwitches.noFonts, ["news.example"]);
+});
+
+test('page-wide filters ("*$frame,domain=", "$…,redirect-rule=…,domain=") apply to every request of those pages', () => {
+  const e = engineFor("*$frame,domain=clik.example\n*$script,domain=v.example,redirect-rule=noopjs\n||ads.example^\n*$image");
+  assert.equal(e.match(req("https://any.example/f.html", "clik.example", "subdocument")).block, true);
+  assert.equal(e.match(req("https://any.example/f.html", "sub.clik.example", "subdocument")).block, true);
+  assert.equal(e.match(req("https://any.example/a.js", "clik.example")).block, false); // frames only
+  assert.equal(e.match(req("https://any.example/f.html", "other.example", "subdocument")).block, false);
+  assert.equal(e.match(req("https://any.example/a.png", "other.example", "image")).block, false); // "*" without domain= stays refused
+  assert.equal(e.redirectRuleFor(req("https://ads.example/x.js", "v.example")), "noopjs");
+  assert.equal(e.match(req("https://cdn.example/app.js", "v.example")).block, false); // redirect-rule alone blocks nothing
+  // @@…$redirect-rule turns the surrogate off (all, or only the named one); the request stays blocked.
+  const x = engineFor("||ads.example^$script,redirect=noopjs\n*$script,redirect-rule=noop.js,domain=v.example\n@@||ads.example^$redirect-rule,domain=w.example\n@@||ads.example/x.js$redirect=noopjs,domain=v.example");
+  assert.equal(x.redirectRuleFor(req("https://ads.example/x.js", "w.example"), "noopjs"), "");
+  assert.equal(x.match(req("https://ads.example/x.js", "w.example")).block, true);
+  assert.equal(x.redirectRuleFor(req("https://ads.example/x.js", "v.example"), "noopjs"), "noop.js");
+  assert.equal(x.redirectRuleFor(req("https://ads.example/x.js", "u.example"), "noopjs"), "noopjs");
+  assert.equal(listToRules(parseList("@@||ads.example^$redirect=noopjs", "t")).rules.length, 0); // never an allow rule
+  const { rules } = listToRules(parseList("*$frame,domain=clik.example", "t"));
+  assert.deepEqual(rules.map((r) => [r.action.type, r.condition.urlFilter, r.condition.initiatorDomains, r.condition.resourceTypes]), [["block", undefined, ["clik.example"], ["sub_frame"]]]);
+});
+
+test("##^ HTML filters: parsed for their hosts, #@#^ exceptions, responseheader and generic ones refused", () => {
+  const p = parseList([
+    "abema.example##^script:has-text(NREUM)",
+    "a.example,b.example##^script[async]",
+    "b.example#@#^script[async]",
+    "##^script",
+    "x.example##^responseheader(set-cookie)",
+  ].join("\n"), "t");
+  assert.equal(p.htmlFilters.length, 2);
+  assert.equal(p.unsupported, 2);
+  const e = engineFor("abema.example##^script:has-text(NREUM)\na.example,b.example##^script[async]\nb.example#@#^script[async]");
+  assert.deepEqual(e.htmlFiltersFor("www.abema.example"), [[["css", "script"], ["has-text", "NREUM"]]]);
+  assert.deepEqual(e.htmlFiltersFor("a.example"), [[["css", "script[async]"]]]);
+  assert.deepEqual(e.htmlFiltersFor("b.example"), []);
+  assert.equal(listToRules(p).rules.length, 0); // nothing for Chromium
+});
+
+test("Chromium: a refused regex is relaxed only where it is tied to sites", () => {
+  const rx = (regexFilter, extra = {}) => relaxedRegexRule({ action: { type: "block" }, condition: { regexFilter, ...extra } })?.condition.regexFilter ?? null;
+  assert.equal(rx("https?:\\/\\/magesy\\.net\\/[a-z]{1,5}_[a-zA-Z0-9]{15,35}\\.js$"), "https?:\\/\\/magesy\\.net\\/[a-z]{1,5}_[a-zA-Z0-9]+\\.js$");
+  assert.equal(rx("\\/[a-z0-9]{12}\\/[a-z]{97,106}$", { initiatorDomains: ["x.example"] }), "\\/[a-z0-9]+\\/[a-z]+$");
+  assert.equal(rx("(https?:\\/\\/)104\\.154\\..{100,}"), null); // an IP range on any site: left out, too broad once relaxed
+  assert.equal(rx("\\/ads\\/[0-9]{3}\\.js", { initiatorDomains: ["x.example"] }), null); // nothing to relax
+});
+
+test("CNAME uncloaking: first-party subdomains are checked under their canonical name", () => {
+  const e = engineFor("||tracker.example^\n@@||ok.site.example^$cname");
+  const req = { url: "https://metrics.site.example/t.js", requestHost: "metrics.site.example", pageHost: "www.site.example", type: "script" };
+  assert.equal(e.uncloaks(req), true);
+  assert.equal(e.uncloaks({ ...req, requestHost: "cdn.other.example" }), false); // third party: matched as it is
+  assert.equal(e.uncloaks({ ...req, requestHost: "ok.site.example", url: "https://ok.site.example/x" }), false); // @@…$cname
+  assert.equal(e.matchCname({ ...req, cname: "site.tracker.example" }).block, true);
+  assert.equal(e.matchCname({ ...req, cname: "cdn.fine.example" }).block, false);
 });

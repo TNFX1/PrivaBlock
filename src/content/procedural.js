@@ -1,11 +1,8 @@
 // Runs procedural cosmetic filters (parsed by src/core/procedural.js) in the page. Loaded before
 // content.js in the same isolated world; content.js calls privablockProcedural(filters, onHidden).
-globalThis.privablockProcedural = (filters, onHidden) => {
-  const HIDE = `pb-${Math.random().toString(36).slice(2, 10)}`; // random, so pages can't style or look for it
-  const sheet = document.createElement("style");
-  sheet.textContent = `[${HIDE}]{display:none!important}`;
-  (document.head || document.documentElement).appendChild(sheet);
-
+// privablockSelector(doc, path) → select(tasks) = the elements of `doc` a parsed filter picks. Shared with the
+// Firefox background, which runs HTML filters (##^) on a parsed copy of the page before the browser sees it.
+globalThis.privablockSelector = (document, path = () => location.pathname + location.search) => {
   const textRe = (text) => {
     const m = /^\/(.+)\/([imsu]*)$/.exec(text);
     if (m) {
@@ -94,7 +91,7 @@ globalThis.privablockProcedural = (filters, onHidden) => {
       }
       case "matches-path": {
         const re = textRe(a);
-        const here = location.pathname + location.search;
+        const here = path();
         return re && re.test(here) ? (nodes.length ? nodes : [document.documentElement]) : [];
       }
       case "xpath": {
@@ -138,14 +135,26 @@ globalThis.privablockProcedural = (filters, onHidden) => {
     return nodes.includes(el);
   }
 
-  function run({ tasks, action }) {
+  return (tasks) => {
     let nodes = [];
     tasks.forEach((t, i) => {
       // matches-path / xpath first: they start from the document, not from a CSS match
       nodes = i === 0 && t[0] !== "css" ? step([], t) : step(nodes, t);
     });
+    return [...new Set(nodes)];
+  };
+};
+
+globalThis.privablockProcedural = (filters, onHidden) => {
+  const HIDE = `pb-${Math.random().toString(36).slice(2, 10)}`; // random, so pages can't style or look for it
+  const sheet = document.createElement("style");
+  sheet.textContent = `[${HIDE}]{display:none!important}`;
+  (document.head || document.documentElement).appendChild(sheet);
+  const select = globalThis.privablockSelector(document);
+
+  function run({ tasks, action }) {
     let changed = 0;
-    for (const el of new Set(nodes)) {
+    for (const el of select(tasks)) {
       if (el === document.documentElement || el === document.body) continue;
       if (!action) {
         if (!el.hasAttribute(HIDE)) el.setAttribute(HIDE, ""), changed++;

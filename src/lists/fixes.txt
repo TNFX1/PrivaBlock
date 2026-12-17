@@ -33,3 +33,8 @@ hdfilmcehennemi.*##+js(set-local-storage-item, /^totalPlayTime/, $remove$)
 hdfilmcehennemi.*##.money-wrapper
 hdfilmcehennemi.*##.money-text
 hdfilmcehennemi.*##body:style(padding-top: 0 !important;)
+
+! YouTube home: take the ad cells out of the page's data, so the grid fills the row with videos
+! (hiding the cell leaves a hole when a Shorts shelf follows the row)
+www.youtube.com##+js(json-prune-var, ytInitialData, contents.twoColumnBrowseResultsRenderer.tabs.[].tabRenderer.content.richGridRenderer.contents.[-].richItemRenderer.content.adSlotRenderer)
+www.youtube.com##+js(json-prune-fetch-response, onResponseReceivedActions.[].*.continuationItems.[-].richItemRenderer.content.adSlotRenderer contents.twoColumnBrowseResultsRenderer.tabs.[].tabRenderer.content.richGridRenderer.contents.[-].richItemRenderer.content.adSlotRenderer, , propsToMatch, /youtubei/v1/browse)

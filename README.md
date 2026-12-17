@@ -36,6 +36,18 @@ Part of the [PrivaApps](https://tnfx1.github.io) family with [PrivaVault](https:
 - **Scriptlets**: the lists' `+js()` rules that defuse anti-adblock walls, pop-ups and cookie banners
   inside the page (PrivaBlock's own implementation of the common ones).
 - **Element picker**: click any part of a page to hide it from then on (popup, or <kbd>Alt+Shift+H</kbd>).
+- **Rejects cookie banners**: where a site uses a known consent tool (OneTrust, Cookiebot, Didomi, Usercentrics,
+  Quantcast and others), PrivaBlock presses its *Reject all* button, so the site gets an answer instead of a
+  hidden banner. It can be turned off in Settings.
+- **Global Privacy Control**: every site is told you don't want your data sold or shared (`Sec-GPC: 1` and
+  `navigator.globalPrivacyControl`).
+- **Something broken on this site?** in the popup turns protection off there and reloads; then *keep it off*,
+  *turn it back on*, or report the site.
+- **Data not downloaded**: the popup estimates what the blocked requests would have cost (about 15 kB each).
+- **Remove an element now**: click things on a page to make them go away until you reload; nothing is saved.
+- **Per-site switches** in the popup: block JavaScript, web fonts, or video and audio on one site.
+- **Blocked-site page**: a visit to a site a list blocks whole stops at a PrivaBlock page that says so, with
+  *Go back* and *Open it anyway* (strict blocking, as in uBlock Origin).
 - **Three profiles**: Light, Balanced (default) and Strict, or pick lists one by one.
 - **Your own rules** in Adblock syntax, and any public filter list by URL.
 - **Privacy report in plain words**: the popup names the companies whose trackers were blocked on the
@@ -82,18 +94,25 @@ PrivaBlock works differently in the two browser families, because they give exte
 Supported filter syntax: network filters (`||example.com^`, `$third-party`, `$domain=`, resource types,
 `$important`, `@@` exceptions, `$popup`, `$redirect` / `$redirect-rule` to PrivaBlock's own stand-in
 resources (including a Google IMA stand-in for video players), `$badfilter`, `$generichide` / `$elemhide`,
-`$removeparam`, `$urlskip` (Firefox), `$denyallow`, `$method`, `$all`), `site.*` domains (the site under any
+`$removeparam`, `$urlskip` (Firefox), `$denyallow`, `$method`, `$all`, `$csp`, regex filters `/…/`, page-wide
+filters such as `*$frame,domain=`), `site.*` domains (the site under any
 domain ending, for sites that keep moving),
 hosts files, element hiding both site-specific (`example.com##.ad`) and generic (`##.ad`, looked up from the
 classes and ids a page has, as uBO does), procedural
-cosmetics (`:has-text`, `:upward`, `:matches-css`, `:xpath`, `:remove`, `:style`…, also AdGuard's `#?#`)
+cosmetics (`:has-text`, `:upward`, `:matches-css`, `:xpath`, `:remove`, `:style`…, also AdGuard's `#?#`),
+HTML filtering (`##^`, Firefox: elements taken out of the page's HTML before it is shown)
 and scriptlets (`##+js(…)`: set-constant, abort-on-property-read/write, abort-current-script, json-prune,
 json-prune-fetch/xhr-response, json-edit (uBO's legacy JSONPath), no-setTimeout-if, no-fetch-if, no-xhr-if,
 set-cookie, remove-attr, href-sanitizer, set-attr, m3u-prune, xml-prune, google-ima (a stand-in video-ad SDK that
-answers every ad request with "no ads") and more, with their usual aliases).
-Regex filters, HTML filtering (`##^`), `$csp` and `v2:` JSONPath are skipped. On Chromium, `$redirect-rule`,
-`$urlskip` and `$domain=site.*` network filters are skipped (declarativeNetRequest can't express them), and
-`$removeparam` takes plain parameter names only.
+answers every ad request with "no ads"), the anti-adblock ones trusted-suppress-native-method,
+trusted-override-element-method, trusted-create-html and prevent-innerHTML, and more, with their usual aliases).
+On Firefox, regex filters may use lookahead, `@@…$redirect-rule` exceptions turn surrogates off, and hosts
+hidden behind a DNS alias (CNAME cloaking, `metrics.site.com` → a tracker) are checked under their real name
+(`@@…$cname` exempts a host). `v2:` JSONPath and `##^responseheader()` are skipped. On Chromium, `$redirect-rule`, `$urlskip`, HTML filtering
+and `$domain=site.*` network filters are skipped (declarativeNetRequest can't express them), `$removeparam`
+takes plain parameter names only, a value-specific `@@…$csp=` exception lifts all of that page's `$csp`
+policies, and regex filters Chromium's engine refuses are left out (or, where the filter is tied to sites,
+kept with long repeats such as `{30,}` loosened to `+`).
 
 As in uBlock Origin, filters that rewrite what a page receives or runs are accepted only from uBlock
 Origin's own lists (uBlock filters, Quick fixes, Unbreak, Privacy), never from other lists, custom lists

@@ -15,13 +15,32 @@
   </div>
   <strong id="count"></strong>
   <p id="caption"></p>
+  <p id="saved" class="saved" hidden></p>
   <svg id="quills" viewBox="0 0 300 26" preserveAspectRatio="none" aria-hidden="true"></svg>
+</section>
+<section id="trial" class="trial" hidden>
+  <p data-i18n="trialText"></p>
+  <div class="toggles">
+    <button id="trialKeep" type="button" data-i18n="trialKeep"></button>
+    <button id="trialUndo" type="button" data-i18n="trialUndo"></button>
+  </div>
+  <a id="trialReport" href="#" target="_blank" rel="noopener" data-i18n="trialReport"></a>
+</section>
+<section id="switches" class="switches" hidden>
+  <span class="label" data-i18n="popupSwitches"></span>
+  <div class="toggles">
+    <button type="button" data-switch="noScript" aria-pressed="false" data-i18n="switchNoScript" data-i18n-title="switchNoScriptHint"></button>
+    <button type="button" data-switch="noFonts" aria-pressed="false" data-i18n="switchNoFonts" data-i18n-title="switchNoFontsHint"></button>
+    <button type="button" data-switch="noMedia" aria-pressed="false" data-i18n="switchNoMedia" data-i18n-title="switchNoMediaHint"></button>
+  </div>
 </section>
 <section class="list">
   <button id="companies" class="row companies" type="button" aria-expanded="false" data-i18n-title="popupCompaniesTitle" hidden><span id="companiesText"></span><span class="chev" aria-hidden="true">›</span></button>
   <div id="companyList" class="company-list" hidden></div>
   <div id="todayRow" class="row dim" hidden><span data-i18n="popupToday"></span><b id="today"></b></div>
   <button id="picker" class="row" type="button" data-i18n="popupPicker" hidden></button>
+  <button id="zapper" class="row" type="button" data-i18n="popupZapper" data-i18n-title="popupZapperHint" hidden></button>
+  <button id="broken" class="row" type="button" data-i18n="popupBroken" data-i18n-title="popupBrokenHint" hidden></button>
   <button id="logger" class="row" type="button" data-i18n="popupLogger"></button>
   <button id="settings" class="row" type="button" data-i18n="popupSettings"></button>
 </section>

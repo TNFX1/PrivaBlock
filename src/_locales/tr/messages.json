@@ -308,6 +308,45 @@
  "popupPicker": {
   "message": "Bir öğeyi gizle"
  },
+ "popupZapper": {
+  "message": "Bir öğeyi hemen sil"
+ },
+ "popupZapperHint": {
+  "message": "Sayfada tıkladığınız öğeler, sayfa yenilenene kadar kaybolur. Kural kaydedilmez."
+ },
+ "zapperTitle": {
+  "message": "Öğeleri sil"
+ },
+ "zapperHint": {
+  "message": "Kaldırmak istediğiniz yere tıklayın. Sayfa yenilenince geri gelir. Bitirmek için Esc."
+ },
+ "zapperRemoved": {
+  "message": "Silinen: $1"
+ },
+ "commandZap": {
+  "message": "Bu sayfada öğeleri yenilenene kadar sil"
+ },
+ "popupSwitches": {
+  "message": "Bu sitede engelle"
+ },
+ "switchNoScript": {
+  "message": "JavaScript"
+ },
+ "switchNoScriptHint": {
+  "message": "Sitenin sayfaları JavaScript çalıştırmaz. Birçok site onsuz çalışmaz."
+ },
+ "switchNoFonts": {
+  "message": "Yazı tipleri"
+ },
+ "switchNoFontsHint": {
+  "message": "Web yazı tipleri yüklenmez: yazılar bilgisayarının yazı tipiyle görünür, simge yazı tipleri kutu olarak çıkar."
+ },
+ "switchNoMedia": {
+  "message": "Video ve ses"
+ },
+ "switchNoMediaHint": {
+  "message": "Bu sitede video ve ses dosyaları yüklenmez, kendiliğinden oynayanlar da."
+ },
  "pickerTitle": {
   "message": "Bir öğeyi gizle"
  },
@@ -442,5 +481,50 @@
  },
  "reportSource": {
   "message": "Şirket verisi: AdGuard companiesdb (CC BY-SA 4.0)."
+ },
+ "blockedTitle": {
+  "message": "Site engellendi – PrivaBlock"
+ },
+ "blockedHeading": {
+  "message": "PrivaBlock bu siteyi engelledi"
+ },
+ "blockedText": {
+  "message": "Kullandığınız bir filtre listesi bu sitenin tamamını engelliyor. Genelde reklam sunan ya da ziyaretçileri izleyen siteler engellenir."
+ },
+ "blockedBack": {
+  "message": "Geri dön"
+ },
+ "blockedProceed": {
+  "message": "Yine de aç"
+ },
+ "cookieRejectTitle": {
+  "message": "Çerez pencerelerini reddet"
+ },
+ "cookieRejectHint": {
+  "message": "Site bilinen bir çerez aracı kullanıyorsa PrivaBlock senin yerine “Tümünü reddet”e basar"
+ },
+ "popupBroken": {
+  "message": "Bu sitede bir şey mi bozuk?"
+ },
+ "popupBrokenHint": {
+  "message": "Korumayı bu sitede kapatıp sayfayı yeniler; sorunun bundan olup olmadığını görürsün"
+ },
+ "trialText": {
+  "message": "Koruma bu sitede kapatıldı ve sayfa yenilendi. Şimdi düzgün çalışıyor mu?"
+ },
+ "trialKeep": {
+  "message": "Evet, burada kapalı kalsın"
+ },
+ "trialUndo": {
+  "message": "Hayır, geri aç"
+ },
+ "trialReport": {
+  "message": "Neyin bozulduğunu bize bildir (GitHub)"
+ },
+ "popupSaved": {
+  "message": "≈ $1 veri indirilmedi"
+ },
+ "popupSavedShort": {
+  "message": "≈ $1"
  }
 }

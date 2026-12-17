@@ -11,6 +11,8 @@ const NAMES = {
   "abort-current-script": ["acs", "abort-current-inline-script", "acis"],
   "abort-on-stack-trace": ["aost"],
   "json-prune": [],
+  "json-prune-var": [],
+  "prevent-innerHTML": [],
   "no-setTimeout-if": ["nostif", "prevent-setTimeout", "setTimeout-defuser"],
   "no-setInterval-if": ["nosiif", "prevent-setInterval", "setInterval-defuser"],
   "adjust-setTimeout": ["nano-stb", "nano-setTimeout-booster"],
@@ -63,6 +65,9 @@ const TRUSTED_NAMES = {
   "trusted-replace-argument": ["trusted-ra"],
   "trusted-replace-outbound-text": [],
   "trusted-prevent-fetch": [],
+  "trusted-suppress-native-method": [],
+  "trusted-override-element-method": [],
+  "trusted-create-html": [],
 };
 const CANONICAL = new Map();
 const TRUSTED = new Set();

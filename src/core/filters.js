@@ -21,7 +21,7 @@ const FLAG_OPTIONS = new Set(["important", "match-case"]);
 const VALUE_OPTIONS = new Set(["domain", "from", "to"]);
 const METHODS = new Set(["connect", "delete", "get", "head", "options", "patch", "post", "put"]);
 // HTML filtering (##^) is not implemented.
-const UNSUPPORTED_COSMETIC = /^\^/;
+const UNSUPPORTED_COSMETIC = /^\^responseheader\(/; // ##^responseheader(…): not supported
 
 /** Split "a.com|~b.com" or "a.com,~b.com" into included and excluded domains. */
 export function parseDomains(value, separator = "|") {
@@ -78,7 +78,7 @@ function parseRemoveparam(value, bare) {
 function parseOptions(text, trusted = false) {
   const types = [];
   const excludedTypes = [];
-  const options = { important: false, matchCase: false, party: null, domain: null, from: null, to: null, replace: null, popup: false, redirect: null, hide: null, removeparam: null, urlskip: null, denyallow: null, method: null, all: false };
+  const options = { important: false, matchCase: false, party: null, domain: null, from: null, to: null, replace: null, popup: false, redirect: null, hide: null, removeparam: null, urlskip: null, denyallow: null, method: null, all: false, csp: null };
   for (const raw of text.split(",")) {
     const item = raw.trim().toLowerCase();
     if (!item) continue;
@@ -95,7 +95,10 @@ function parseOptions(text, trusted = false) {
     } else if (eq < 0 && FLAG_OPTIONS.has(key)) options[key === "important" ? "important" : "matchCase"] = true;
     else if (eq > 0 && VALUE_OPTIONS.has(key)) options[key] = parseDomains(value);
     else if (eq < 0 && key === "popup") options.popup = true;
+    else if (eq < 0 && key === "cname") options.cname = true; // "@@…$cname": don't uncloak these hosts
     else if (eq < 0 && HIDE_OPTIONS[key]) options.hide = HIDE_OPTIONS[key];
+    // "@@…$redirect-rule" with no name: no surrogate at all for those requests (parseList keeps it to exceptions)
+    else if (eq < 0 && (key === "redirect" || key === "redirect-rule") && !options.redirect) options.redirect = { resource: "", rule: true };
     else if (eq > 0 && (key === "redirect" || key === "redirect-rule") && !options.redirect) {
       // name[:priority]; the priority is dropped (one surrogate per request is enough)
       const resource = value.trim().replace(/:-?\d+$/, "");
@@ -124,6 +127,7 @@ function parseOptions(text, trusted = false) {
       }
       options.method = { include, exclude };
     } else if (key === "all" && eq < 0 && !negated) options.all = true;
+    else if (key === "csp" && !negated && options.csp === null) options.csp = value.trim(); // "" only makes sense in an exception
     else if (key === "replace" && trusted && !options.replace) {
       options.replace = parseReplace(value); // response body rewriting: Firefox only, trusted lists only
       if (!options.replace) return null;
@@ -158,14 +162,41 @@ export function patternToRegExp(pattern, matchCase = false) {
   return new RegExp(prefix + source + suffix, matchCase ? "" : "i");
 }
 
+/** Where the options of a regex filter start ("/re/$opts"), or -1 when it has none or they don't parse. */
+function regexOptionsAt(line) {
+  for (let i = line.lastIndexOf("/$"); i > 0; i = line.lastIndexOf("/$", i - 1)) {
+    if (parseOptions(line.slice(i + 2)) || /(?:^|,)replace=/.test(line.slice(i + 2))) return i + 1;
+  }
+  return -1;
+}
+
+/** A regex that compiles here. Lookaround and backreferences work on Firefox only (dnr.js leaves them out). */
+export function validRegex(source) {
+  try {
+    new RegExp(source);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** The RegExp a network filter matches addresses with. */
+export function filterRegExp(f) {
+  return f.regexSource ? new RegExp(f.regexSource, f.matchCase ? "" : "i") : patternToRegExp(f.pattern, f.matchCase);
+}
+
 /** A network filter, or null when it can't be applied faithfully. */
 export function parseNetworkFilter(line, source, exception = false) {
   let pattern = line;
-  let options = { types: [], excludedTypes: [], important: false, matchCase: false, party: null, domain: null, from: null, to: null, replace: null, popup: false, redirect: null, hide: null, removeparam: null, urlskip: null, denyallow: null, method: null, all: false };
+  let options = { types: [], excludedTypes: [], important: false, matchCase: false, party: null, domain: null, from: null, to: null, replace: null, popup: false, redirect: null, hide: null, removeparam: null, urlskip: null, denyallow: null, method: null, all: false, csp: null };
   // $replace=/a/b/ can itself contain "$": the options start at the first "$" followed by a known-looking option list.
   const replaceAt = line.search(/\$(?:[^$]*,)?replace=\//);
-  const dollar = replaceAt > 0 ? replaceAt : line.lastIndexOf("$");
-  if (dollar >= 0 && !/^\/.*\/$/.test(line)) {
+  // A regex filter (/…/$opts) can hold "$" in the regex: its options start at a "/$" whose remainder parses.
+  const regexEnd = line.startsWith("/") ? regexOptionsAt(line) : -1;
+  // "/re/$opts" whose options don't parse: skip it whole, never read it as one long regex.
+  if (line.startsWith("/") && regexEnd < 0 && line.includes("/$")) return null;
+  const dollar = regexEnd >= 0 ? regexEnd : replaceAt > 0 ? replaceAt : line.lastIndexOf("$");
+  if (dollar >= 0 && (regexEnd >= 0 || !/^\/.*\/$/.test(line))) {
     const parsed = parseOptions(line.slice(dollar + 1), isTrusted(source));
     if (!parsed) return null;
     options = parsed;
@@ -176,19 +207,29 @@ export function parseNetworkFilter(line, source, exception = false) {
   if (options.removeparam && (!pattern || pattern === "*")) pattern = "";
   // "*$script,denyallow=a.com,domain=b.com": every request except the allowed domains.
   else if (options.denyallow && (!pattern || pattern === "*")) pattern = "*";
+  // "$csp=…,domain=a.com": every page of those sites.
+  // "*$frame,domain=a.com", "$script,redirect-rule=noopjs,domain=a.com": every request of those pages.
+  else if ((!pattern || pattern === "*") && options.domain?.include.length) pattern = "*";
   else if (options.removeparam && /^\/.*\/$/.test(pattern)) return null;
-  // Regex filters (/…/) and empty / match-everything patterns are not supported.
-  if ((!pattern && !options.removeparam) || (pattern === "*" && !options.denyallow) || pattern === "|" || pattern === "||" || /^\/.*\/$/.test(pattern)) return null;
+  // Regex filters (/…/): kept as `regexSource`, matched against the whole address like uBO.
+  let regexSource = "";
+  if (/^\/.+\/$/.test(pattern)) {
+    regexSource = pattern.slice(1, -1);
+    if (!validRegex(regexSource)) return null;
+  }
+  // Empty / match-everything patterns are not supported.
+  if ((!pattern && !options.removeparam) || (pattern === "*" && !options.denyallow && !options.domain?.include.length) || pattern === "|" || pattern === "||") return null;
   if (pattern.length > 2048 || /\s/.test(pattern)) return null;
   // A bare host name ("ads.example.com$image") means that host, as in uBlock Origin.
-  if (/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(pattern) && hasKnownTld(pattern)) pattern = `||${pattern}^`;
+  if (!regexSource && /^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(pattern) && hasKnownTld(pattern)) pattern = `||${pattern}^`;
   if (options.all && (options.types.length || options.excludedTypes.length || options.popup)) return null;
   const types = options.types.filter((t) => !options.excludedTypes.includes(t));
   if (options.types.length && !types.length) return null;
-  const domainMatch = pattern.match(/^\|\|([a-z0-9.-]+)(?:\^|\/|$)/i);
+  const domainMatch = regexSource ? null : pattern.match(/^\|\|([a-z0-9.-]+)(?:\^|\/|$)/i);
   return {
     kind: "network",
     pattern,
+    regexSource,
     exception,
     source,
     requestDomain: domainMatch ? normalizeHost(domainMatch[1]) : "",
@@ -223,6 +264,14 @@ export function parseCosmeticFilter(line, source) {
     if (!call || (!call.length && !exception)) return null;
     return { kind: exception ? "scriptletException" : "scriptlet", ...base, call };
   }
+  // ##^…: HTML filtering, elements taken out of the page's HTML before the browser parses it (Firefox only)
+  if (sel.startsWith("^")) {
+    const html = sel.slice(1).trim();
+    if (generic || separator.includes("?") || !html) return null;
+    const parsed = isProcedural(html) ? parseProcedural(html) : { tasks: [["css", html]], action: null };
+    if (!parsed || parsed.action) return null;
+    return { kind: exception ? "htmlFilterException" : "htmlFilter", ...base, selector: html, tasks: parsed.tasks };
+  }
   const rule = { kind: exception ? "cosmeticException" : "cosmetic", ...base, selector: sel };
   if (isProcedural(sel)) {
     const procedural = parseProcedural(sel);
@@ -240,7 +289,7 @@ export function parseCosmeticFilter(line, source) {
 export function parseList(text, source, badfilters = badfiltersOf(text)) {
   const out = {
     source, network: [], exceptions: [], hosts: [], replacers: [], cosmetic: [], cosmeticExceptions: [], scriptlets: [], scriptletExceptions: [],
-    popups: [], popupExceptions: [], redirectRules: [], hideExceptions: [], removeparams: [], removeparamExceptions: [], urlskips: [], urlskipExceptions: [], unsupported: 0,
+    popups: [], popupExceptions: [], redirectRules: [], redirectExceptions: [], cnameExceptions: [], hideExceptions: [], removeparams: [], removeparamExceptions: [], urlskips: [], urlskipExceptions: [], csps: [], cspExceptions: [], htmlFilters: [], htmlFilterExceptions: [], unsupported: 0,
   };
   for (let line of String(text || "").split(/\r?\n/)) {
     line = line.trim();
@@ -255,20 +304,29 @@ export function parseList(text, source, badfilters = badfiltersOf(text)) {
     }
     if (/#[@?$%]*#/.test(line) && !line.startsWith("@@")) {
       const rule = parseCosmeticFilter(line, source);
-      const into = { cosmetic: out.cosmetic, cosmeticException: out.cosmeticExceptions, scriptlet: out.scriptlets, scriptletException: out.scriptletExceptions };
+      const into = { cosmetic: out.cosmetic, cosmeticException: out.cosmeticExceptions, scriptlet: out.scriptlets, scriptletException: out.scriptletExceptions, htmlFilter: out.htmlFilters, htmlFilterException: out.htmlFilterExceptions };
       if (!rule) out.unsupported++;
       else into[rule.kind].push(rule);
       continue;
     }
     const exception = line.startsWith("@@");
     const filter = parseNetworkFilter(exception ? line.slice(2) : line, source, exception);
-    if (!filter || ((filter.replace || filter.redirect) && exception) || (filter.hide && !exception)) out.unsupported++;
+    if (!filter || (filter.replace && exception) || (filter.hide && !exception)) out.unsupported++;
+    else if (filter.csp !== null) {
+      // $csp: a Content-Security-Policy header added to the pages and frames the filter names
+      if (!exception && !filter.csp) out.unsupported++;
+      else (exception ? out.cspExceptions : out.csps).push({ ...filter, types: filter.types.length ? filter.types : ["document", "subdocument"] });
+    }
     else if (filter.removeparam) (exception ? out.removeparamExceptions : out.removeparams).push(filter);
     else if (filter.urlskip && !exception && !filter.urlskip.length) out.unsupported++;
     else if (filter.urlskip) (exception ? out.urlskipExceptions : out.urlskips).push(filter);
     else if (filter.hide) out.hideExceptions.push(filter);
     else if (filter.popup) (exception ? out.popupExceptions : out.popups).push(filter);
     else if (filter.replace) out.replacers.push(filter);
+    else if (filter.cname) exception ? out.cnameExceptions.push(filter) : out.unsupported++;
+    // "@@…$redirect=x" / "$redirect-rule[=x]": only the surrogate is turned off; the request stays blocked (uBO)
+    else if (exception && filter.redirect) out.redirectExceptions.push(filter);
+    else if (filter.redirect && !filter.redirect.resource) out.unsupported++;
     else if (filter.redirect?.rule) out.redirectRules.push(filter);
     else if (exception) out.exceptions.push(filter);
     else if (filter.all) {

@@ -1,7 +1,7 @@
 // Request matching and cosmetic lookup over parsed filter lists (used by the Firefox background,
 // and for cosmetic rules on Chromium). Pure JS: no browser APIs, so it is unit-tested in Node.
 import { domainMatches, entitiesOf, normalizeHost, sameSite } from "./psl.js";
-import { patternToRegExp } from "./filters.js";
+import { filterRegExp } from "./filters.js";
 import { callKey, scriptletData } from "./scriptlets.js";
 import { urlSkip } from "./urlskip.js";
 
@@ -55,17 +55,25 @@ class FilterIndex {
   constructor() {
     this.byDomain = new Map(); // filters anchored to a domain (||ads.example.com/…)
     this.byToken = new Map(); // other filters, keyed by one token they require
+    this.byPage = new Map(); // regex and "*" filters limited to some pages ($domain=), keyed by those pages
     this.unkeyed = []; // filters without a usable token (rare): always checked
   }
   add(filter) {
-    filter.regex ??= patternToRegExp(filter.pattern, filter.matchCase);
+    filter.regex ??= filterRegExp(filter);
     if (filter.requestDomain) return push(this.byDomain, filter.requestDomain, filter);
+    if (filter.regexSource || filter.pattern === "*") {
+      const pages = filter.pageDomains?.include || [];
+      if (pages.length) for (const d of pages) push(this.byPage, d, filter);
+      else this.unkeyed.push(filter);
+      return;
+    }
     const token = patternToken(filter.pattern);
     if (token) push(this.byToken, token, filter);
     else this.unkeyed.push(filter);
   }
-  *candidates(requestHost, url) {
+  *candidates(requestHost, url, pageHost = "") {
     for (const h of hostAndParents(requestHost)) yield* this.byDomain.get(h) || [];
+    if (pageHost && this.byPage.size) for (const h of hostKeys(pageHost)) yield* this.byPage.get(h) || [];
     const seen = new Set();
     for (const token of url.toLowerCase().match(TOKEN) || []) {
       if (seen.has(token)) continue;
@@ -101,12 +109,18 @@ export class Engine {
     this.popups = new FilterIndex(); // $popup: new tabs a page opens
     this.popupExceptions = new FilterIndex();
     this.redirectRules = new FilterIndex(); // $redirect-rule: a surrogate for requests something else blocks
+    this.redirectExceptions = new FilterIndex(); // @@…$redirect-rule[=name]: no surrogate (that one, or any)
+    this.cnameExceptions = new FilterIndex(); // @@…$cname: hosts whose canonical name is not checked
     this.scriptlets = []; // parsed +js rules; looked up per page by the handoff script (see scriptlets.js)
     this.scriptletExceptions = [];
     this.removeparams = new FilterIndex(); // $removeparam: query parameters to strip from addresses
     this.removeparamExceptions = new FilterIndex();
     this.urlskips = new FilterIndex(); // $urlskip: redirect links whose real destination is inside the address
     this.urlskipExceptions = new FilterIndex();
+    this.htmlFilters = []; // ##^ rules: elements taken out of a page's HTML (Firefox); few, scanned per page
+    this.htmlFilterExceptions = [];
+    this.csps = new FilterIndex(); // $csp: Content-Security-Policy headers added to pages and frames
+    this.cspExceptions = new FilterIndex();
     this.stats = { network: 0, hosts: 0, cosmetic: 0, scriptlets: 0, unsupported: 0 };
   }
 
@@ -125,9 +139,15 @@ export class Engine {
     this.addPopups(parsed.popups, parsed.popupExceptions);
     this.addHideExceptions(parsed.hideExceptions);
     for (const f of parsed.redirectRules || []) this.redirectRules.add(f);
+    for (const f of parsed.redirectExceptions || []) this.redirectExceptions.add(f);
+    for (const f of parsed.cnameExceptions || []) this.cnameExceptions.add(f);
+    this.htmlFilters.push(...(parsed.htmlFilters || []));
+    this.htmlFilterExceptions.push(...(parsed.htmlFilterExceptions || []));
     this.addRemoveparams(parsed.removeparams, parsed.removeparamExceptions);
     for (const f of parsed.urlskips || []) this.urlskips.add(f);
     for (const f of parsed.urlskipExceptions || []) this.urlskipExceptions.add(f);
+    for (const f of parsed.csps || []) this.csps.add(f);
+    for (const f of parsed.cspExceptions || []) this.cspExceptions.add(f);
     this.stats.network += parsed.network.length;
     this.stats.hosts += parsed.hosts.length;
     this.stats.unsupported += parsed.unsupported || 0;
@@ -260,8 +280,8 @@ export class Engine {
     pageHost = normalizeHost(pageHost || requestHost);
     const ctx = { url, requestHost, pageHost, type: "document", thirdParty: !sameSite(requestHost, pageHost) };
     const fits = (f) => applies({ ...f, types: f.types.length ? f.types : ["document"] }, ctx);
-    for (const f of this.urlskipExceptions.candidates(requestHost, url)) if (fits(f)) return null;
-    for (const f of this.urlskips.candidates(requestHost, url)) {
+    for (const f of this.urlskipExceptions.candidates(requestHost, url, pageHost)) if (fits(f)) return null;
+    for (const f of this.urlskips.candidates(requestHost, url, pageHost)) {
       if (!fits(f)) continue;
       const to = urlSkip(url, blocked, f.urlskip);
       if (to && to !== url) return to;
@@ -272,17 +292,41 @@ export class Engine {
   popupBlocked({ url, pageHost }) {
     const requestHost = new URL(url).hostname;
     const ctx = { url, requestHost, pageHost: normalizeHost(pageHost), type: "popup", thirdParty: !!pageHost && !sameSite(requestHost, pageHost) };
-    const hit = (index) => [...index.candidates(requestHost, url)].find((f) => applies({ ...f, types: [] }, ctx));
+    const hit = (index) => [...index.candidates(requestHost, url, ctx.pageHost)].find((f) => applies({ ...f, types: [] }, ctx));
     const block = hit(this.popups);
     return block && !hit(this.popupExceptions) ? block : null;
   }
 
-  /** The $redirect-rule surrogate for a request that is blocked anyway (same arguments as match). */
-  redirectRuleFor({ url, requestHost, pageHost, type }) {
+  /**
+   * Should a request's host be uncloaked (its DNS canonical name checked against the filters)? Only for a
+   * subdomain of the page's own site, where a tracker hides behind a CNAME, and not under @@…$cname.
+   */
+  uncloaks({ url, requestHost, pageHost, type }) {
+    requestHost = normalizeHost(requestHost);
+    pageHost = normalizeHost(pageHost);
+    if (!pageHost || requestHost === pageHost || !sameSite(requestHost, pageHost) || /^[\d.]+$|:/.test(requestHost)) return false;
+    return !this.first(this.cnameExceptions, { url, requestHost, pageHost, type, thirdParty: false });
+  }
+
+  /** The block decision for a request as if it went to `cname`, its host's canonical name (third party). */
+  matchCname({ url, requestHost, cname, pageHost, type, method = "" }) {
+    const target = url.replace(`//${requestHost}`, `//${cname}`);
+    return this.match({ url: target, requestHost: cname, pageHost, type, method });
+  }
+
+  /**
+   * The surrogate for a request that is blocked anyway (same arguments as match): `preferred` (the blocking
+   * filter's own $redirect=) or a $redirect-rule's, unless an @@…$redirect-rule exception turns it off.
+   */
+  redirectRuleFor({ url, requestHost, pageHost, type }, preferred = "") {
     requestHost = normalizeHost(requestHost);
     pageHost = normalizeHost(pageHost);
     const ctx = { url, requestHost, pageHost, type, thirdParty: !!pageHost && !sameSite(requestHost, pageHost) };
-    return this.first(this.redirectRules, ctx)?.redirect.resource || "";
+    const off = [...this.redirectExceptions.candidates(requestHost, url, pageHost)].filter((f) => applies(f, ctx)).map((f) => f.redirect.resource);
+    if (off.includes("")) return "";
+    const usable = (name) => name && !off.includes(name);
+    if (usable(preferred)) return preferred;
+    return this.first(this.redirectRules, ctx, (f) => usable(f.redirect.resource))?.redirect.resource || "";
   }
 
   exceptedSelectors(host) {
@@ -303,6 +347,14 @@ export class Engine {
   }
 
   /** Scriptlet calls for `host`, after host exclusions and exceptions. */
+  /** The ##^ HTML filters for a page host: their parsed tasks, after #@#^ exceptions. */
+  htmlFiltersFor(value) {
+    const host = normalizeHost(value);
+    const scoped = (r) => r.hosts.some((d) => domainMatches(host, d)) && !r.excludedHosts.some((d) => domainMatches(host, d));
+    const excepted = new Set(this.htmlFilterExceptions.filter(scoped).map((e) => e.selector));
+    return this.htmlFilters.filter((r) => scoped(r) && !excepted.has(r.selector)).map((r) => r.tasks);
+  }
+
   scriptletsFor(value) {
     const host = normalizeHost(value);
     const scoped = (r) => (!r.hosts.length || r.hosts.some((d) => domainMatches(host, d))) && !r.excludedHosts.some((d) => domainMatches(host, d));
@@ -333,16 +385,30 @@ export class Engine {
     return block ? { block: true, filter: block } : { block: false, filter: null };
   }
 
+  /**
+   * The Content-Security-Policy values $csp filters add to a page or frame (`type` "document" or
+   * "subdocument"), after exceptions: `@@…$csp` drops them all, `@@…$csp=value` drops that value.
+   */
+  cspFor({ url, requestHost, pageHost, type }) {
+    requestHost = normalizeHost(requestHost);
+    pageHost = normalizeHost(pageHost || requestHost);
+    const ctx = { url, requestHost, pageHost, type, thirdParty: !sameSite(requestHost, pageHost) };
+    const hits = (index) => [...new Set(index.candidates(requestHost, url, pageHost))].filter((f) => applies(f, ctx));
+    const off = hits(this.cspExceptions).map((f) => f.csp);
+    if (off.includes("")) return [];
+    return [...new Set(hits(this.csps).map((f) => f.csp))].filter((v) => !off.includes(v));
+  }
+
   /** $replace= filters that apply to a request (same arguments as match), in list order. */
   replacersFor({ url, requestHost, pageHost, type }) {
     requestHost = normalizeHost(requestHost);
     pageHost = normalizeHost(pageHost);
     const ctx = { url, requestHost, pageHost, type, thirdParty: !!pageHost && !sameSite(requestHost, pageHost) };
-    return [...new Set(this.replacers.candidates(requestHost, url))].filter((f) => applies(f, ctx));
+    return [...new Set(this.replacers.candidates(requestHost, url, pageHost))].filter((f) => applies(f, ctx));
   }
 
   first(index, ctx, extra) {
-    for (const f of index.candidates(ctx.requestHost, ctx.url)) {
+    for (const f of index.candidates(ctx.requestHost, ctx.url, ctx.pageHost)) {
       if ((!extra || extra(f)) && applies(f, ctx)) return f;
     }
     return null;

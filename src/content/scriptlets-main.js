@@ -7,6 +7,12 @@
   const root = document.documentElement;
   if (!root) return;
 
+  // Global Privacy Control: the page learns the visitor objects to the sale and sharing of their data
+  // (servers get the same from the Sec-GPC header). Always on, as in Brave.
+  try {
+    Object.defineProperty(Navigator.prototype, "globalPrivacyControl", { get: () => true, configurable: true, enumerable: true });
+  } catch {}
+
   const win = window;
   const ran = new Set();
   const MAGIC = `PrivaBlock-${Math.random().toString(36).slice(2)}`;
@@ -166,6 +172,18 @@
     const proxy = new Proxy(original, { apply: (target, thisArg, args) => Reflect.apply(replacement, thisArg, args) });
     cloak(proxy, original);
     owner[name] = proxy;
+  }
+
+  // HTML text for DOMParser on pages with Trusted Types (a TrustedHTML from PrivaBlock's own policy).
+  let htmlPolicy = null;
+  function policy0(text) {
+    if (!win.trustedTypes?.createPolicy) return text;
+    try {
+      htmlPolicy ??= win.trustedTypes.createPolicy(`h${Math.random().toString(36).slice(2, 10)}`, { createHTML: (t) => t });
+      return htmlPolicy.createHTML(text);
+    } catch {
+      return text;
+    }
   }
 
   // Pages with Trusted Types (YouTube: require-trusted-types-for 'script') refuse plain strings as script
@@ -641,6 +659,34 @@
       });
     },
 
+    // PrivaBlock's own: prune a page variable when the page assigns it (YouTube's `var ytInitialData = {…}`,
+    // an object literal that never passes through JSON.parse).
+    "json-prune-var"(chain = "", remove = "", required = "") {
+      const prune = pruner(remove, required);
+      if (chain && prune) onChain(chain, (owner, prop) => {
+        prune(owner[prop]);
+        trapProperty(owner, prop, { set: (v) => prune(v) });
+      });
+    },
+
+    // uBO: setting innerHTML of an element matching `selector` ("" / "*" any) to text matching `text` is ignored.
+    "prevent-innerHTML"(selector = "", text = "") {
+      const match = needle(text);
+      const proto = win.Element.prototype;
+      const desc = getOwnPropertyDescriptor(proto, "innerHTML");
+      if (!desc?.set) return;
+      defineProperty(proto, "innerHTML", {
+        ...desc,
+        set(value) {
+          let hit = false;
+          try {
+            hit = (!selector || selector === "*" || this.matches(selector)) && match(value);
+          } catch {}
+          if (!hit) desc.set.call(this, value);
+        },
+      });
+    },
+
     "json-prune-fetch-response"(remove = "", required = "", ...rest) {
       const prune = pruner(remove, required);
       if (prune) editFetch(varargs(rest), jsonText((obj) => prune(obj)));
@@ -1006,6 +1052,77 @@
     },
 
     // Calls to `chain` get argument `pos` (or `this`) replaced: a constant, json:<value>, or repl:/re/to/flags.
+    // uBO: calls of a native method whose arguments fit `signature` ("a|/re/|{\"prop\":\"v\"}") fail ("abort")
+    // or do nothing ("prevent"). Defeats anti-adblock code that probes the page through these methods.
+    "trusted-suppress-native-method"(chain = "", signature = "", how = "abort", stack = "") {
+      const target = owned(chain);
+      if (!target || !signature) return;
+      const fromStack = stack ? needle(stack) : null;
+      const checks = signature.split("|").map((part) => {
+        if (/^\/.+\/[imsu]*$/.test(part)) {
+          const re = pattern(part);
+          return (v) => re.test(String(v));
+        }
+        if (part.startsWith("{")) {
+          let props;
+          try {
+            props = nativeParse(part);
+          } catch {
+            return () => false;
+          }
+          return (v) => isObj(v) && Object.entries(props).every(([k, want]) => (typeof want === "string" && /^\/.+\/[imsu]*$/.test(want) ? pattern(want).test(String(v[k])) : v[k] === want));
+        }
+        const value = constant(part);
+        return value === NONE ? (v) => v === part : (v) => v === value;
+      });
+      wrap(target.owner, target.name, (original) => function (...args) {
+        const hit = checks.every((check, i) => check(args[i])) && (!fromStack || fromStack(new Error().stack || ""));
+        if (!hit) return original.apply(this, args);
+        if (how === "abort") abort();
+        if (how === "prevent") return undefined;
+        return original.apply(this, args);
+      });
+    },
+
+    // uBO: a method called on an element that matches `selector` does nothing (or throws, "throw"):
+    // e.g. HTMLAnchorElement.prototype.click on a[target="_blank"], the scripted pop-under click.
+    "trusted-override-element-method"(chain = "", selector = "", disposition = "") {
+      const target = owned(chain);
+      if (!target || !selector) return;
+      const value = disposition && disposition !== "throw" ? constant(disposition) : undefined;
+      wrap(target.owner, target.name, (original) => function (...args) {
+        let hit = false;
+        try {
+          hit = this instanceof win.Element && this.matches(selector);
+        } catch {}
+        if (!hit) return original.apply(this, args);
+        if (disposition === "throw") abort();
+        return value === NONE ? undefined : value;
+      });
+    },
+
+    // uBO: put the given HTML into the element `selector` picks (stand-in ad markup anti-adblock code looks
+    // for); removed again after `duration` ms when one is given.
+    "trusted-create-html"(selector = "", html = "", duration = "") {
+      if (!selector || !html) return;
+      const run = () => {
+        let parent;
+        try {
+          parent = document.querySelector(selector);
+        } catch {
+          return;
+        }
+        if (!parent) return;
+        const doc = new win.DOMParser().parseFromString(policy0(`<body>${html}`), "text/html");
+        const added = [...doc.body.childNodes].map((n) => document.adoptNode(n));
+        parent.append(...added);
+        const ms = Number(duration);
+        if (ms > 0) setTimeout(() => added.forEach((n) => n.remove()), ms);
+      };
+      if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", run, { once: true });
+      else run();
+    },
+
     "trusted-replace-argument"(chain = "", pos = "", raw = "", ...rest) {
       const { condition = "" } = varargs(rest);
       const at = pos === "this" ? pos : Number(pos);

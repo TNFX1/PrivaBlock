@@ -8,7 +8,10 @@ const TYPE_MAP = {
   websocket: "websocket", ping: "ping", csp_report: "csp_report", other: "other",
 };
 // A $redirect= filter beats a plain block on the same request; an exception beats both.
-export const PRIORITY = { block: 1, redirect: 2, allow: 3, important: 4, siteDisabled: 100 };
+export const PRIORITY = { block: 1, redirect: 2, allow: 3, important: 4, siteDisabled: 100, siteSwitch: 101 };
+// $csp: headers added at priority 1; an @@…$csp exception is an allow rule for those pages at 2, which
+// Chromium treats as "skip every lower header rule" (so a value-specific exception drops all values).
+const CSP_PRIORITY = { add: 1, allow: 2 };
 const DOMAINS_PER_RULE = 1000;
 
 /** Punycode a domain the way URLs carry it; null if it isn't a valid host. */
@@ -36,7 +39,10 @@ export function filterToRule(f) {
   // $redirect= (not -rule: DNR can't tell "blocked anyway") to a surrogate PrivaBlock has; otherwise a block.
   const file = !f.exception && f.redirect && !f.redirect.rule ? redirectFile(f.redirect.resource) : "";
   const condition = {};
-  if (f.requestDomain && f.pattern === `||${f.requestDomain}^`) {
+  if (f.regexSource) {
+    if (!/^[\x20-\x7e]+$/.test(f.regexSource) || /\(\?<?[=!]|\\[1-9]/.test(f.regexSource)) return null; // RE2: no lookaround, no backreferences
+    condition.regexFilter = f.regexSource;
+  } else if (f.requestDomain && f.pattern === `||${f.requestDomain}^`) {
     const d = asciiDomain(f.requestDomain);
     if (!d) return null;
     condition.requestDomains = [d];
@@ -75,7 +81,7 @@ export function filterToRule(f) {
   }
   if (f.method?.include.length) condition.requestMethods = f.method.include;
   if (f.method?.exclude.length) condition.excludedRequestMethods = f.method.exclude;
-  if (!Object.keys(condition).some((k) => ["urlFilter", "requestDomains", "initiatorDomains", "resourceTypes"].includes(k))) return null; // too broad
+  if (!Object.keys(condition).some((k) => ["urlFilter", "regexFilter", "requestDomains", "initiatorDomains", "resourceTypes"].includes(k))) return null; // too broad
   const allow = f.exception;
   return {
     priority: allow ? PRIORITY.allow : f.important ? PRIORITY.important : file ? PRIORITY.redirect : PRIORITY.block,
@@ -89,6 +95,30 @@ export function filterToRule(f) {
  * rules (DOMAINS_PER_RULE each), which keeps domain-heavy lists far below Chromium's rule limits.
  * Ids start at `firstId`.
  */
+/**
+ * A regex rule Chromium refuses for its RE2 memory cap, made acceptable: long counted repeats
+ * (`[a-z0-9]{35}`, `.{100,}`) become `+` / `*`. That matches more addresses, so it is done only where the rule
+ * is tied to sites anyway: page domains, request domains, or a literal host name in the regex. Otherwise null.
+ */
+export function relaxedRegexRule(rule) {
+  const re = rule.condition.regexFilter;
+  const tied = rule.condition.initiatorDomains || rule.condition.requestDomains || /[a-z0-9-]{3,}\\\.[a-z]{2,}(?![a-z(\[{*+?])/i.test(re);
+  if (!re || !tied) return null;
+  const relaxed = re.replace(/(?<!\\)\{(\d+)(?:,(\d*))?\}/g, (all, n, m) => (Number(n) >= 8 || Number(m) >= 8 || m === "" ? (Number(n) ? "+" : "*") : all));
+  return relaxed === re ? null : { ...rule, condition: { ...rule.condition, regexFilter: relaxed } };
+}
+
+/** Global Privacy Control on every request (Sec-GPC: 1). Above every allow rule, so it holds on allowed sites too. */
+export const GPC_RULE = {
+  priority: 200,
+  action: { type: "modifyHeaders", requestHeaders: [{ header: "Sec-GPC", operation: "set", value: "1" }] },
+  // Listed in full: with no resourceTypes DNR leaves out main_frame, the page request itself.
+  condition: { resourceTypes: ["main_frame", "sub_frame", "stylesheet", "script", "image", "font", "object", "xmlhttprequest", "ping", "csp_report", "media", "websocket", "other"] },
+};
+
+export const STRICT_PAGE = "/ui/blocked.html";
+const STRICT_ACTION = { type: "redirect", redirect: { extensionPath: STRICT_PAGE } };
+
 export function listToRules(parsed, firstId = 1) {
   const rules = [];
   let skipped = 0;
@@ -116,12 +146,70 @@ export function listToRules(parsed, firstId = 1) {
   let id = firstId;
   for (const { rule, domains } of byShape.values()) {
     const list = [...domains];
+    // A whole blocked site (`||a.com^`, no options) also stops a visit to it: the visit goes to PrivaBlock's
+    // "blocked" page, which can let it through (strict blocking, as uBO). Its exceptions let visits through.
+    const whole = !Object.keys(rule.condition).length;
     for (let i = 0; i < list.length; i += DOMAINS_PER_RULE) {
-      rules.push({ id: id++, ...rule, condition: { requestDomains: list.slice(i, i + DOMAINS_PER_RULE), ...rule.condition } });
+      const requestDomains = list.slice(i, i + DOMAINS_PER_RULE);
+      rules.push({ id: id++, ...rule, condition: { requestDomains, ...rule.condition } });
+      if (whole) rules.push({ id: id++, priority: rule.priority, action: rule.action.type === "allow" ? rule.action : STRICT_ACTION, condition: { requestDomains, resourceTypes: ["main_frame"] } });
     }
+  }
+  for (const f of [...(parsed.csps || []), ...(parsed.cspExceptions || [])]) {
+    const converted = cspToRules(f);
+    if (!converted.length) skipped++;
+    single.push(...converted);
   }
   for (const rule of single) rules.push({ id: id++, ...rule });
   return { rules, skipped };
+}
+
+/**
+ * A $csp filter → DNR rules (one per page kind). The filter's $domain= names the page: for a top page
+ * that is the address itself (requestDomains), for a frame the page that holds it (initiatorDomains).
+ */
+export function cspToRules(f) {
+  const out = [];
+  for (const type of f.types) {
+    if (type !== "document" && type !== "subdocument") continue;
+    const base = filterToRule({ ...f, types: [type], pageDomains: null, exception: false, redirect: null, important: false });
+    if (!base) continue;
+    const condition = base.condition;
+    if (f.pageDomains) {
+      const inc = asciiDomains(f.pageDomains.include);
+      const exc = asciiDomains(f.pageDomains.exclude);
+      if (!inc || !exc) continue;
+      if (type === "subdocument") {
+        if (inc.length) condition.initiatorDomains = inc;
+        if (exc.length) condition.excludedInitiatorDomains = exc;
+      } else {
+        if (condition.requestDomains || condition.excludedRequestDomains) continue; // would need AND semantics
+        if (inc.length) condition.requestDomains = inc;
+        if (exc.length) condition.excludedRequestDomains = exc;
+      }
+    }
+    out.push(f.exception
+      ? { priority: CSP_PRIORITY.allow, action: { type: "allow" }, condition }
+      : { priority: CSP_PRIORITY.add, action: { type: "modifyHeaders", responseHeaders: [{ header: "content-security-policy", operation: "append", value: f.csp }] }, condition });
+  }
+  return out;
+}
+
+/** The popup's per-site switches (see SITE_SWITCHES in runtime.js) as DNR rules (without ids). */
+export function siteSwitchRules(switches = {}) {
+  const sites = (name) => (switches[name] || []).map(asciiDomain).filter(Boolean);
+  const out = [];
+  const noScript = sites("noScript");
+  if (noScript.length) {
+    const action = { type: "modifyHeaders", responseHeaders: [{ header: "content-security-policy", operation: "append", value: "script-src 'none'" }] };
+    out.push({ priority: PRIORITY.siteSwitch, action, condition: { requestDomains: noScript, resourceTypes: ["main_frame"] } });
+    out.push({ priority: PRIORITY.siteSwitch, action, condition: { initiatorDomains: noScript, resourceTypes: ["sub_frame"] } });
+  }
+  for (const [name, type] of [["noFonts", "font"], ["noMedia", "media"]]) {
+    const list = sites(name);
+    if (list.length) out.push({ priority: PRIORITY.siteSwitch, action: { type: "block" }, condition: { initiatorDomains: list, resourceTypes: [type] } });
+  }
+  return out;
 }
 
 /** Rule that turns PrivaBlock off for a whole site (every request made by its pages). */

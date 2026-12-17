@@ -1,7 +1,7 @@
 // Settings, 2.x migration and list downloads shared by the Firefox and Chromium backgrounds.
 // `storage` is browser.storage.local / chrome.storage.local (promise-based in both).
 import { LISTS, PROFILES, DEFAULT_PROFILE } from "./lists.js";
-import { normalizeHost, siteOf } from "./psl.js";
+import { domainMatches, normalizeHost, siteOf } from "./psl.js";
 import { parseCosmeticFilter } from "./filters.js";
 
 export const DATA_VERSION = 3;
@@ -12,7 +12,7 @@ export function today() {
 }
 
 export async function loadSettings(storage) {
-  const s = await storage.get(["profile", "listOverrides", "customLists", "myFilters", "fingerprint", "disabledSites", "showBadge", "reportEnabled"]);
+  const s = await storage.get(["profile", "listOverrides", "customLists", "myFilters", "fingerprint", "disabledSites", "showBadge", "reportEnabled", "siteSwitches", "cookieReject"]);
   return {
     profile: PROFILES[s.profile] ? s.profile : DEFAULT_PROFILE,
     listOverrides: s.listOverrides || {},
@@ -22,7 +22,38 @@ export async function loadSettings(storage) {
     disabledSites: (s.disabledSites || []).map(normalizeHost).filter(Boolean),
     showBadge: s.showBadge !== false,
     reportEnabled: s.reportEnabled !== false,
+    siteSwitches: cleanSwitches(s.siteSwitches) || {},
+    cookieReject: s.cookieReject !== false,
   };
+}
+
+/**
+ * Per-site switches from the popup (as uBlock Origin's): noScript = the site's pages run no JavaScript
+ * (a CSP header), noFonts = no web fonts load on it, noMedia = no video or audio files load on it.
+ * Stored as { noScript: [host…], … }.
+ */
+export const SITE_SWITCHES = ["noScript", "noFonts", "noMedia"];
+
+function cleanSwitches(value) {
+  if (!value || typeof value !== "object") return null;
+  const out = {};
+  for (const name of SITE_SWITCHES) {
+    if (Array.isArray(value[name])) out[name] = [...new Set(value[name].map(normalizeHost).filter((h) => /^[a-z0-9.-]+$/.test(h)))];
+  }
+  return out;
+}
+
+/** Whether switch `name` is on for `host` (or a site above it). */
+export function switchOn(settings, name, host) {
+  return !!host && (settings.siteSwitches?.[name] || []).some((d) => domainMatches(host, d));
+}
+
+/** settings.siteSwitches with `name` turned on or off for `site`. */
+export function withSwitch(switches, name, site, on) {
+  const sites = new Set(switches?.[name] || []);
+  if (on) sites.add(site);
+  else sites.delete(site);
+  return { ...switches, [name]: [...sites] };
 }
 
 /**
@@ -84,7 +115,7 @@ export function withFilter(myFilters, filter) {
   return `${String(myFilters || "").replace(/\s+$/, "")}${myFilters?.trim() ? "\n" : ""}${filter}`;
 }
 
-export const BACKUP_KEYS = ["profile", "listOverrides", "customLists", "myFilters", "disabledSites", "showBadge", "fingerprint", "reportEnabled"];
+export const BACKUP_KEYS = ["profile", "listOverrides", "customLists", "myFilters", "disabledSites", "showBadge", "fingerprint", "reportEnabled", "siteSwitches", "cookieReject"];
 
 /** A backup file's content for the current settings. */
 export function backupOf(settings) {
@@ -117,5 +148,8 @@ export function backupValues(data) {
   if (typeof data.showBadge === "boolean") out.showBadge = data.showBadge;
   if (typeof data.fingerprint === "boolean") out.fingerprint = data.fingerprint;
   if (typeof data.reportEnabled === "boolean") out.reportEnabled = data.reportEnabled;
+  if (typeof data.cookieReject === "boolean") out.cookieReject = data.cookieReject;
+  const switches = cleanSwitches(data.siteSwitches);
+  if (switches) out.siteSwitches = switches;
   return out;
 }

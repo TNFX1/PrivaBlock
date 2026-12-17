@@ -1,7 +1,11 @@
 // Element picker: injected into the active tab's top frame on demand (popup button or keyboard
 // shortcut). The person points at an element, can widen the choice, and saves it as a
 // `host##selector` rule in My filters. Everything lives in a closed shadow root.
+// Zapper mode (globalThis.privablockPickerMode = "zap", set just before injection): each click removes the
+// element at once, no rule is saved, Esc ends it; reloading the page brings the elements back.
 (() => {
+  const zap = globalThis.privablockPickerMode === "zap";
+  delete globalThis.privablockPickerMode;
   if (globalThis.privablockPicker) return globalThis.privablockPicker.focus();
   const api = globalThis.browser ?? globalThis.chrome;
   const t = (key, ...subs) => api.i18n.getMessage(key, subs.map(String)) || key;
@@ -38,7 +42,8 @@
   const panel = document.createElement("div");
   panel.className = "panel";
   panel.setAttribute("role", "dialog");
-  panel.setAttribute("aria-label", t("pickerTitle"));
+  const title = t(zap ? "zapperTitle" : "pickerTitle");
+  panel.setAttribute("aria-label", title);
   const make = (tag, props, ...kids) => {
     const n = Object.assign(document.createElement(tag), props);
     n.append(...kids);
@@ -46,20 +51,21 @@
   };
   const close = make("button", { type: "button", textContent: "×", title: t("pickerCancel") });
   close.setAttribute("aria-label", t("pickerCancel"));
-  const hint = make("div", { className: "hint", textContent: t("pickerHint") });
+  const hint = make("div", { className: "hint", textContent: t(zap ? "zapperHint" : "pickerHint") });
   const input = make("textarea", { spellcheck: false, hidden: true });
   input.setAttribute("aria-label", t("pickerSelector"));
   const count = make("div", { className: "count", hidden: true });
   const wider = make("button", { type: "button", className: "btn", textContent: t("pickerWider"), hidden: true });
   const create = make("button", { type: "button", className: "btn primary", textContent: t("pickerCreate"), hidden: true });
   panel.append(
-    make("div", { className: "head" }, make("b", { textContent: t("pickerTitle") }), close),
+    make("div", { className: "head" }, make("b", { textContent: title }), close),
     make("div", { className: "body" }, hint, input, count, make("div", { className: "row" }, wider, create)),
   );
   shadow.append(style, box, panel);
   document.documentElement.append(host);
 
   let picked = null;
+  let zapped = 0;
 
   function frame(el, isPicked = false) {
     if (!el) return (box.hidden = true);
@@ -125,7 +131,12 @@
     event.preventDefault();
     event.stopImmediatePropagation();
     const el = target(event.clientX, event.clientY);
-    if (el) pick(el);
+    if (el && zap) {
+      el.remove();
+      frame(null);
+      count.textContent = t("zapperRemoved", (zapped += 1));
+      count.hidden = false;
+    } else if (el) pick(el);
   }
   function onKey(event) {
     if (event.key === "Escape") {

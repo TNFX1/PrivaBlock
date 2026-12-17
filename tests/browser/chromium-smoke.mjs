@@ -9,7 +9,8 @@ import { quillCount } from "../../src/core/quills.js";
 
 const root = new URL("../..", import.meta.url).pathname;
 const arg = (name, fallback) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : fallback);
-const browserBin = arg("--browser", "helium-browser");
+// Chrome for Testing (~/.cache/chrome-for-testing): real Chrome that still takes --load-extension, no bundled blocker.
+const browserBin = arg("--browser", `${process.env.HOME}/.cache/chrome-for-testing/chrome`);
 const lang = arg("--lang", "en");
 const dark = process.argv.includes("--dark");
 const shotsDir = arg("--shots", null);
@@ -21,9 +22,9 @@ const check = (name, ok, detail = "") => {
 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-const MY_FILTERS = ["127.0.0.1##.pb-hide-me", "127.0.0.1##.pb-proc:has-text(Sponsored)", "127.0.0.1##+js(set, pbTest, true)", "##.pb-generic-ad", "/ima3.js$script,redirect=google-ima.js,domain=127.0.0.1", "||127.0.0.1^$removeparam=pbtrack"].join("\n");
+const MY_FILTERS = ["127.0.0.1##.pb-hide-me", "127.0.0.1##.pb-proc:has-text(Sponsored)", "127.0.0.1##+js(set, pbTest, true)", "##.pb-generic-ad", "/ima3.js$script,redirect=google-ima.js,domain=127.0.0.1", "||127.0.0.1^$removeparam=pbtrack", "||strict-test.example^"].join("\n");
 const PAGE = `<!doctype html><title>t</title><div class="pb-hide-me">cosmetic target</div>
-<div class="pb-proc">Sponsored content</div><div class="pb-generic-ad">generic</div><script src="/ima3.js"></script><div class="pb-pick-me" style="width:300px;height:60px;background:#eee">pick me</div><script>
+<div class="pb-proc">Sponsored content</div><div class="pb-generic-ad">generic</div><script src="/ima3.js"></script><div class="pb-pick-me" style="width:300px;height:60px;background:#eee">pick me</div><div class="pb-zap-me" style="width:300px;height:60px;background:#ddd">zap me</div><div id="onetrust-banner-sdk"><button id="onetrust-reject-all-handler" onclick="window.pbRejected = true">Reject all</button></div><script>
 window.results = {};
 function probe(name, tag, url) { const el = document.createElement(tag); el.onload = () => (results[name] = "loaded"); el.onerror = () => (results[name] = "blocked"); el.src = url; document.body.appendChild(el); }
 probe("tracker", "script", "https://static.hotjar.com/c/hotjar-1.js");
@@ -39,7 +40,9 @@ window.more = (k) => Promise.all(Array.from({ length: k }, () => one(done + Math
 more(30);
 </script>`;
 const PIXEL = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=", "base64");
+let gpcSeen = null; // the Sec-GPC header of the last page request
 const server = createServer((req, res) => {
+  if (req.url === "/") gpcSeen = req.headers["sec-gpc"] ?? "";
   if (req.url === "/ima3.js") return res.writeHead(200, { "content-type": "text/javascript" }).end("window.realIma = true;");
   if (req.url === "/pixel.png") return res.writeHead(200, { "content-type": "image/png" }).end(PIXEL);
   res.writeHead(200, { "content-type": "text/html" }).end(req.url === "/many" ? MANY : PAGE);
@@ -165,6 +168,40 @@ try {
     const mine = (await ask("getSettings")).myFilters;
     const pickedHidden = await evaluate("getComputedStyle(document.querySelector('.pb-pick-me')).display");
     check("element picker saves a rule and hides the element", started?.ok && /127\.0\.0\.1##.*pb-pick-me/.test(mine) && pickedHidden === "none", JSON.stringify({ started, mine, pickedHidden }));
+
+    // Zapper: a click removes the element at once, Esc ends it, no rule is saved.
+    let pickerOpenMs = 0; // the picker closes once its rule is saved
+    for (; pickerOpenMs < 15000 && (await evaluate("!!document.querySelector('privablock-picker')")); pickerOpenMs += 250) await sleep(250);
+    console.log(`      (picker closed ${pickerOpenMs} ms after the check)`);
+    const zapStarted = await ask("startPicker", { mode: "zap" });
+    await sleep(500);
+    const zbox = await evaluate(`JSON.parse(JSON.stringify(document.querySelector(".pb-zap-me").getBoundingClientRect()))`);
+    const zat = { x: Math.round(zbox.x + 20), y: Math.round(zbox.y + 20) };
+    await page.call("Input.dispatchMouseEvent", { type: "mouseMoved", ...zat });
+    await page.call("Input.dispatchMouseEvent", { type: "mousePressed", ...zat, button: "left", clickCount: 1 });
+    await page.call("Input.dispatchMouseEvent", { type: "mouseReleased", ...zat, button: "left", clickCount: 1 });
+    await sleep(300);
+    await page.call("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+    await sleep(300);
+    const zapped = await evaluate("JSON.stringify({ gone: !document.querySelector('.pb-zap-me'), ui: !!document.querySelector('privablock-picker') })");
+    const zapRule = /pb-zap-me/.test((await ask("getSettings")).myFilters);
+    check("zapper removes the clicked element, saves no rule, Esc closes it", zapStarted?.ok && zapped === '{"gone":true,"ui":false}' && !zapRule, JSON.stringify({ zapStarted, zapped, zapRule }));
+
+    // Cookie banners: a known consent tool's "Reject all" is pressed; Global Privacy Control is sent and set.
+    const consent = await evaluate("JSON.stringify({ rejected: window.pbRejected === true, gpc: navigator.globalPrivacyControl })");
+    check("cookie banner rejected, Global Privacy Control header and navigator flag", consent === '{"rejected":true,"gpc":true}' && gpcSeen === "1", JSON.stringify({ consent, gpcSeen }));
+
+    // Strict blocking: a visit to a site blocked whole lands on the "blocked" page; "Open it anyway" goes on.
+    const strictUrl = "https://strict-test.example/path?x=1";
+    await page.call("Page.navigate", { url: strictUrl });
+    await sleep(1500);
+    const strictPage = await evaluate("JSON.stringify({ page: location.pathname, url: document.getElementById('url')?.textContent })");
+    await evaluate("document.getElementById('proceed').click()");
+    await sleep(2000);
+    const after = await evaluate("location.href").catch(() => "");
+    const afterUrl = after || (await page.call("Runtime.evaluate", { expression: "location.href", returnByValue: true })).result?.value;
+    check("strict blocking: the visit shows the blocked page, Open it anyway goes on", strictPage === JSON.stringify({ page: "/ui/blocked.html", url: strictUrl }) && /strict-test\.example|chrome-error/.test(afterUrl || ""), JSON.stringify({ strictPage, afterUrl }));
+    await go(pageUrl);
 
     const before = await ask("getSettings");
     const imported = await ask("importSettings", { data: { app: "PrivaBlock", backup: 1, profile: "light", myFilters: "example.org##.x", disabledSites: ["restored.example"] } });

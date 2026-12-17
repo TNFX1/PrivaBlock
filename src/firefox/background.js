@@ -5,7 +5,7 @@ import { redirectFile } from "../core/redirects.js";
 import { LISTS, PROFILES, enabledLists } from "../core/lists.js";
 import { normalizeHost, sameSite, domainMatches, siteOf } from "../core/psl.js";
 import { companyOf, addHit, summary, pageCompanies } from "../core/report.js";
-import { loadSettings, migrate, today, fetchList, siteForUrl, listName, pickerFilter, withFilter, backupValues } from "../core/runtime.js";
+import { loadSettings, migrate, today, fetchList, siteForUrl, listName, pickerFilter, withFilter, backupValues, SITE_SWITCHES, switchOn, withSwitch } from "../core/runtime.js";
 import { handoffCode, hostMatches, scriptletShards } from "../core/scriptlets.js";
 
 const REFRESH_AFTER_MS = 24 * 60 * 60 * 1000;
@@ -14,6 +14,7 @@ const LOG_LIMIT = 1200;
 
 let engine = new Engine();
 const state = {
+  strictBypass: new Set(), // hosts let through from the "blocked" page, until the browser closes
   settings: null,
   lists: {}, // id → { ok, rules, cosmetic, updated, error, source }
   ruleCount: 0,
@@ -174,6 +175,9 @@ function siteDisabled(pageHost) {
 const STARTUP_HOLD_MS = 15000;
 let started = null; // promise of the first rebuild; null once it is done
 
+/** A filter that blocks a whole site (`||a.com^`, no type or page options): the ones strict blocking applies to. */
+const wholeSite = (f) => /^\|\|[^/^*|]+\^$/.test(f?.pattern || "") && !f.types?.length && !f.pageDomains && !f.party;
+
 function onBeforeRequest(d) {
   if (started && d.tabId >= 0) return started.then(() => onBeforeRequest(d));
   if (!d.url) return {};
@@ -184,11 +188,26 @@ function onBeforeRequest(d) {
   } catch {
     return {};
   }
-  if (siteDisabled(pageHost)) return {};
   const type = RESOURCE_TYPES.has(TYPE_FROM_FIREFOX[d.type] || d.type) ? TYPE_FROM_FIREFOX[d.type] || d.type : "other";
+  // The popup's per-site switches hold also where protection is off: they are their own choice.
+  const switched = (type === "font" && switchOn(state.settings, "noFonts", pageHost)) || (type === "media" && switchOn(state.settings, "noMedia", pageHost));
+  if (switched) {
+    if (state.loggerPorts.has(d.tabId)) log(d.tabId, { action: "block", type, url: d.url, filter: { pattern: type === "font" ? "no-fonts" : "no-media", source: "switch" }, pageHost, requestHost });
+    countBlocked(d.tabId, 1);
+    return { cancel: true };
+  }
+  if (siteDisabled(pageHost)) return {};
   // $removeparam: load the address without its tracking parameters (the cleaned one has none left).
   const clean = engine.cleanUrl({ url: d.url, pageHost, type });
   if (d.type === "main_frame") {
+    // Strict blocking: a visit to a site a list blocks whole goes to the "blocked" page, which can let it through.
+    if (!state.strictBypass.has(requestHost)) {
+      const hit = engine.match({ url: d.url, requestHost, pageHost: requestHost, type: "document" });
+      if (hit.block && wholeSite(hit.filter)) {
+        if (state.loggerPorts.has(d.tabId)) log(d.tabId, { action: "block", type, url: d.url, filter: hit.filter, pageHost, requestHost });
+        return { redirectUrl: `${browser.runtime.getURL("ui/blocked.html")}#${encodeURIComponent(d.url)}` };
+      }
+    }
     // $urlskip: go straight to the real destination of a tracking redirect link.
     const skip = engine.skipUrl({ url: d.url, pageHost: hostOf(d.originUrl || "") || requestHost });
     if (skip) return { redirectUrl: skip };
@@ -200,13 +219,35 @@ function onBeforeRequest(d) {
     if (clean) return { redirectUrl: clean };
     const replacers = engine.replacersFor({ url: d.url, requestHost, pageHost, type });
     if (replacers.length) rewriteResponse(d.requestId, replacers);
+    else if (engine.uncloaks({ url: d.url, requestHost, pageHost, type })) return uncloak(d, requestHost, pageHost, type);
     return {};
   }
   countBlocked(d.tabId, 1);
   recordCompany(d.tabId, requestHost, topHostOf(d) || pageHost, d.incognito);
   // A blocked script or media file can be answered with a harmless stand-in ($redirect / $redirect-rule).
-  const file = redirectFile(filter.redirect?.resource || engine.redirectRuleFor({ url: d.url, requestHost, pageHost, type }));
+  const file = redirectFile(engine.redirectRuleFor({ url: d.url, requestHost, pageHost, type }, filter.redirect?.resource));
   if (file) return { redirectUrl: browser.runtime.getURL(`redirects/${file}`) };
+  return { cancel: true };
+}
+
+// CNAME uncloaking (as uBO on Firefox): metrics.site.com can be a tracker's server behind a DNS alias.
+// The alias target is checked against the filters; answers are cached per host for the session.
+const cnames = new Map();
+function canonicalName(host) {
+  if (!cnames.has(host)) {
+    if (cnames.size > 5000) cnames.clear();
+    cnames.set(host, browser.dns.resolve(host, ["canonical_name"]).then((r) => (r.canonicalName && r.canonicalName !== host ? normalizeHost(r.canonicalName) : ""), () => ""));
+  }
+  return cnames.get(host);
+}
+async function uncloak(d, requestHost, pageHost, type) {
+  const cname = await canonicalName(requestHost);
+  if (!cname || sameSite(cname, pageHost)) return {};
+  const { block, filter } = engine.matchCname({ url: d.url, requestHost, cname, pageHost, type, method: d.method || "" });
+  if (!block) return {};
+  if (state.loggerPorts.has(d.tabId)) log(d.tabId, { action: "block", type, url: d.url, filter: { ...filter, pattern: `${filter.pattern} (CNAME ${cname})` }, pageHost, requestHost });
+  countBlocked(d.tabId, 1);
+  recordCompany(d.tabId, cname, topHostOf(d) || pageHost, d.incognito);
   return { cancel: true };
 }
 
@@ -237,6 +278,78 @@ function rewriteResponse(requestId, replacers) {
 }
 
 browser.webRequest.onBeforeRequest.addListener(onBeforeRequest, { urls: ["http://*/*", "https://*/*", "ws://*/*", "wss://*/*"] }, ["blocking"]);
+
+// $csp filters and the "no JavaScript" switch: a Content-Security-Policy header on pages and frames.
+// An added header only ever narrows what the page's own policy allows.
+const NO_SCRIPT_CSP = "script-src 'none'";
+function onHeadersReceived(d) {
+  let requestHost, pageHost;
+  try {
+    requestHost = new URL(d.url).hostname;
+    pageHost = d.type === "main_frame" ? requestHost : new URL(d.documentUrl || d.originUrl || d.url).hostname;
+  } catch {
+    return {};
+  }
+  const type = d.type === "main_frame" ? "document" : "subdocument";
+  if (!siteDisabled(pageHost)) {
+    const html = engine.htmlFiltersFor(requestHost);
+    if (html.length) filterHtml(d, html);
+  }
+  const values = siteDisabled(pageHost) ? [] : engine.cspFor({ url: d.url, requestHost, pageHost, type });
+  if (switchOn(state.settings, "noScript", pageHost)) values.push(NO_SCRIPT_CSP);
+  if (!values.length) return {};
+  return { responseHeaders: [...d.responseHeaders, ...values.map((value) => ({ name: "Content-Security-Policy", value }))] };
+}
+/**
+ * ##^ HTML filters: the page's HTML is buffered, parsed, the matching elements taken out, and the rest handed
+ * to the browser. UTF-8 HTML only (as most pages); anything else, or a page with no match, passes unchanged.
+ */
+function filterHtml(d, filters) {
+  const type = d.responseHeaders.find((h) => h.name.toLowerCase() === "content-type")?.value || "";
+  if (!/^\s*text\/html\b/i.test(type) || /charset\s*=\s*"?(?!utf-?8\b)[\w-]+/i.test(type)) return;
+  let stream;
+  try {
+    stream = browser.webRequest.filterResponseData(d.requestId);
+  } catch {
+    return;
+  }
+  const chunks = [];
+  stream.ondata = (event) => chunks.push(new Uint8Array(event.data));
+  stream.onstop = () => {
+    const bytes = new Uint8Array(chunks.reduce((n, c) => n + c.length, 0));
+    let at = 0;
+    for (const c of chunks) bytes.set(c, (at += c.length) - c.length);
+    let out = bytes;
+    try {
+      const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+      const doc = new DOMParser().parseFromString(text, "text/html");
+      const select = globalThis.privablockSelector(doc, () => new URL(d.url).pathname + new URL(d.url).search);
+      let removed = 0;
+      for (const tasks of filters) {
+        for (const el of select(tasks)) {
+          if (el === doc.documentElement || el === doc.head || el === doc.body) continue;
+          el.remove();
+          removed++;
+        }
+      }
+      if (removed) {
+        const dt = doc.doctype ? `<!DOCTYPE ${doc.doctype.name}${doc.doctype.publicId ? ` PUBLIC "${doc.doctype.publicId}"` : ""}${doc.doctype.systemId ? ` "${doc.doctype.systemId}"` : ""}>\n` : "";
+        out = new TextEncoder().encode(dt + doc.documentElement.outerHTML);
+        countBlocked(d.tabId, removed);
+      }
+    } catch {}
+    stream.write(out);
+    stream.close();
+  };
+  stream.onerror = () => {};
+}
+// Global Privacy Control: every request says "don't sell or share my data" (Sec-GPC: 1), as in Brave.
+browser.webRequest.onBeforeSendHeaders.addListener((d) => {
+  if (d.requestHeaders.some((h) => h.name.toLowerCase() === "sec-gpc")) return {};
+  return { requestHeaders: [...d.requestHeaders, { name: "Sec-GPC", value: "1" }] };
+}, { urls: ["http://*/*", "https://*/*"] }, ["blocking", "requestHeaders"]);
+
+browser.webRequest.onHeadersReceived.addListener(onHeadersReceived, { urls: ["http://*/*", "https://*/*"], types: ["main_frame", "sub_frame"] }, ["blocking", "responseHeaders"]);
 
 // ------------------------------------------------------------------ popups
 
@@ -410,6 +523,7 @@ const handlers = {
     return {
       site, tabId: tab?.id, web: !!site,
       siteDisabled: !!site && siteDisabled(site),
+      switches: Object.fromEntries(SITE_SWITCHES.map((n) => [n, switchOn(state.settings, n, site)])),
       pageBlocked: state.tabCounts.get(tab?.id) || 0,
       companies: pageCompanies(state.tabCompanies.get(tab?.id)),
       dailyBlocked: state.day === today() ? state.dailyBlocked : 0,
@@ -465,6 +579,10 @@ const handlers = {
     await setFingerprint(enabled);
     return { ok: true };
   },
+  async setCookieReject({ enabled }) {
+    await updateSetting({ cookieReject: !!enabled });
+    return { ok: true };
+  },
   async setShowBadge({ enabled }) {
     await updateSetting({ showBadge: !!enabled });
     return { ok: true };
@@ -476,6 +594,13 @@ const handlers = {
     if (enabled) sites.delete(site);
     else sites.add(site);
     await updateSetting({ disabledSites: [...sites] });
+    if (Number.isInteger(tabId)) browser.tabs.reload(tabId).catch(() => {});
+    return { ok: true };
+  },
+  async setSiteSwitch({ site, name, enabled, tabId }) {
+    site = normalizeHost(site);
+    if (!site || !SITE_SWITCHES.includes(name)) return { ok: false };
+    await updateSetting({ siteSwitches: withSwitch(state.settings.siteSwitches, name, site, !!enabled) });
     if (Number.isInteger(tabId)) browser.tabs.reload(tabId).catch(() => {});
     return { ok: true };
   },
@@ -496,7 +621,7 @@ const handlers = {
   getCosmetic: ({ host }) => {
     const h = normalizeHost(host);
     if (!h || siteDisabled(h)) return { enabled: false, selectors: [] };
-    return { enabled: true, selectors: engine.cosmeticFor(h), procedural: engine.proceduralFor(h), generic: engine.genericHighFor(h), genericOff: engine.hidingOff(h).generic };
+    return { enabled: true, selectors: engine.cosmeticFor(h), procedural: engine.proceduralFor(h), generic: engine.genericHighFor(h), genericOff: engine.hidingOff(h).generic, consent: state.settings.cookieReject };
   },
   // The page's classes and ids → generic selectors that start with one of them.
   getGeneric: ({ host, tokens }) => {
@@ -504,8 +629,22 @@ const handlers = {
     if (!h || siteDisabled(h) || !Array.isArray(tokens)) return { selectors: [] };
     return { selectors: engine.genericFor(h, tokens.slice(0, 5000).map(String)) };
   },
-  async startPicker() {
-    return startPicker(await activeTab());
+  // The "blocked" page: Firefox hands it the address itself; "Open it anyway" lets the host through.
+  async strictInfo() {
+    return {};
+  },
+  async strictBypass({ url }) {
+    let host;
+    try {
+      host = new URL(url).hostname;
+    } catch {
+      return { ok: false };
+    }
+    state.strictBypass.add(host);
+    return { ok: true };
+  },
+  async startPicker({ mode } = {}) {
+    return startPicker(await activeTab(), mode);
   },
   // From the picker in a page: the rule is built here, for the page the message came from.
   async pickerCreate({ selector }, sender) {
@@ -545,8 +684,10 @@ browser.runtime.onMessage.addListener((message, sender) => {
 
 // ------------------------------------------------------------------ element picker & shortcuts
 
-async function startPicker(tab) {
+async function startPicker(tab, mode = "pick") {
+  mode = mode === "zap" ? "zap" : "pick";
   if (!tab || !siteForUrl(tab.url) || siteDisabled(hostOf(tab.url))) return { ok: false };
+  await browser.tabs.executeScript(tab.id, { code: `globalThis.privablockPickerMode = ${JSON.stringify(mode)};`, frameId: 0 });
   await browser.tabs.executeScript(tab.id, { file: "/content/picker.js", frameId: 0 });
   return { ok: true };
 }
@@ -561,6 +702,7 @@ async function toggleSite(tab) {
 browser.commands?.onCommand.addListener(async (command) => {
   const tab = await activeTab();
   if (command === "pick-element") startPicker(tab).catch(() => {});
+  if (command === "zap-element") startPicker(tab, "zap").catch(() => {});
   if (command === "toggle-site") toggleSite(tab).catch(() => {});
 });
 

@@ -22,8 +22,9 @@ const check = (name, ok, detail = "") => {
 // ---- test page -------------------------------------------------------------------------------
 const PAGE = `<!doctype html><title>t</title>
 <div class="pb-hide-me">cosmetic target</div>
+<script>window.pbHtmlFiltered = true;</script>
 <div class="pb-proc">Sponsored content</div>
-<div class="pb-generic-ad">generic</div><script src="/ima3.js"></script><div class="pb-pick-me" style="width:300px;height:60px;background:#eee">pick me</div>
+<div class="pb-generic-ad">generic</div><script src="/ima3.js"></script><div class="pb-pick-me" style="width:300px;height:60px;background:#eee">pick me</div><div class="pb-zap-me" style="width:300px;height:60px;background:#ddd">zap me</div><div id="onetrust-banner-sdk"><button id="onetrust-reject-all-handler" onclick="window.pbRejected = true">Reject all</button></div>
 <script>
 window.scriptletEarly = window.pbTest;
 window.results = {};
@@ -42,9 +43,11 @@ const frame = document.createElement("iframe");
 frame.src = location.origin.replace("127.0.0.1", "localhost") + "/frame";
 document.body.appendChild(frame);
 </script>`;
-const MY_FILTERS = ["127.0.0.1##.pb-hide-me", "127.0.0.1##.pb-proc:has-text(Sponsored)", "127.0.0.1##+js(set, pbTest, true)", "##.pb-generic-ad", "/ima3.js$script,redirect=google-ima.js,domain=127.0.0.1", "||127.0.0.1^$removeparam=pbtrack", "||127.0.0.1^*/goto?$urlskip=?to -base64,doc"].join("\n");
+const MY_FILTERS = ["127.0.0.1##.pb-hide-me", "127.0.0.1##.pb-proc:has-text(Sponsored)", "127.0.0.1##+js(set, pbTest, true)", "127.0.0.1##^script:has-text(pbHtmlFiltered)", "##.pb-generic-ad", "/ima3.js$script,redirect=google-ima.js,domain=127.0.0.1", "||127.0.0.1^$removeparam=pbtrack", "||strict-test.example^", "||127.0.0.1^*/goto?$urlskip=?to -base64,doc"].join("\n");
 const PIXEL = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=", "base64");
+let gpcSeen = null; // the Sec-GPC header of the last page request
 const server = createServer((req, res) => {
+  if (req.url === "/") gpcSeen = req.headers["sec-gpc"] ?? "";
   if (req.url === "/ima3.js") return res.writeHead(200, { "content-type": "text/javascript" }).end("window.realIma = true;");
   if (req.url === "/pixel.png") return res.writeHead(200, { "content-type": "image/png" }).end(PIXEL);
   if (req.url === "/frame") return res.writeHead(200, { "content-type": "text/html" }).end('<!doctype html><script src="https://www.google-analytics.com/analytics.js"></script>');
@@ -141,6 +144,8 @@ try {
   check("procedural rule (:has-text) hides the element", proc === "none", proc);
   const early = (await evaluate("String(window.scriptletEarly)")).value;
   check("scriptlet runs before the page's first script", early === "true", early);
+  const htmlFiltered = (await evaluate("JSON.stringify({ gone: window.pbHtmlFiltered === undefined, rest: !!document.querySelector('.pb-hide-me') })")).value;
+  check("HTML filter (##^) takes the script out of the page, the rest stays", htmlFiltered === '{"gone":true,"rest":true}', htmlFiltered);
   const generic = (await evaluate("getComputedStyle(document.querySelector('.pb-generic-ad')).display")).value;
   check("generic hiding rule (##.class) hides the element", generic === "none", generic);
   const ima = (await evaluate("JSON.stringify({ real: !!window.realIma, standIn: !!window.google?.ima?.AdsLoader })")).value;
@@ -161,6 +166,38 @@ try {
   const mine = (await send("getSettings", {}, ctl)).myFilters;
   const pickedHidden = (await evaluate("getComputedStyle(document.querySelector('.pb-pick-me')).display")).value;
   check("element picker saves a rule and hides the element", started?.ok && /127\.0\.0\.1##.*pb-pick-me/.test(mine) && pickedHidden === "none", JSON.stringify({ started, mine, pickedHidden }));
+
+  // Zapper: a click removes the element at once, Esc ends it, no rule is saved.
+  const zapStarted = await send("startPicker", { mode: "zap" }, ctl);
+  await sleep(500);
+  const zbox = JSON.parse((await evaluate(`JSON.stringify(document.querySelector(".pb-zap-me").getBoundingClientRect())`)).value);
+  await bidi("input.performActions", { context, actions: [{ type: "pointer", id: "mouse", actions: [
+    { type: "pointerMove", x: Math.round(zbox.x + 20), y: Math.round(zbox.y + 20) }, { type: "pointerDown", button: 0 }, { type: "pointerUp", button: 0 }] }] });
+  await sleep(300);
+  await bidi("input.performActions", { context, actions: [{ type: "key", id: "kb", actions: [{ type: "keyDown", value: "\uE00C" }, { type: "keyUp", value: "\uE00C" }] }] });
+  await sleep(300);
+  const zapped = (await evaluate("JSON.stringify({ gone: !document.querySelector('.pb-zap-me'), ui: !!document.querySelector('privablock-picker') })")).value;
+  const zapRule = /pb-zap-me/.test((await send("getSettings", {}, ctl)).myFilters);
+  check("zapper removes the clicked element, saves no rule, Esc closes it", zapStarted?.ok && zapped === '{"gone":true,"ui":false}' && !zapRule, JSON.stringify({ zapStarted, zapped, zapRule }));
+
+  // Cookie banners: a known consent tool's "Reject all" is pressed; Global Privacy Control is sent and set.
+  const consent = (await evaluate("JSON.stringify({ rejected: window.pbRejected === true, gpc: navigator.globalPrivacyControl })")).value;
+  check("cookie banner rejected, Global Privacy Control header and navigator flag", consent === '{"rejected":true,"gpc":true}' && gpcSeen === "1", JSON.stringify({ consent, gpcSeen }));
+
+  // Strict blocking: a visit to a site blocked whole lands on the "blocked" page; "Open it anyway" goes on.
+  const strictUrl = "https://strict-test.example/path?x=1";
+  await go(strictUrl).catch(() => {});
+  await sleep(800);
+  const strictPage = (await evaluate("JSON.stringify({ page: location.pathname, url: document.getElementById('url')?.textContent })")).value;
+  await evaluate("document.getElementById('proceed').click()");
+  await sleep(1500);
+  const after = (await bidi("browsingContext.getTree", { root: context })).contexts[0].url;
+  check("strict blocking: the visit shows the blocked page, Open it anyway goes on", strictPage === JSON.stringify({ page: "/ui/blocked.html", url: strictUrl }) && after.startsWith("https://strict-test.example/"), JSON.stringify({ strictPage, after }));
+  await go(pageUrl);
+
+  // CNAME uncloaking needs the dns API: an alias resolves to its canonical name.
+  const canonical = (await evaluate(`browser.dns.resolve("www.github.com", ["canonical_name"]).then((r) => r.canonicalName || "").catch((e) => "error: " + e.message)`, ctl)).value;
+  check("CNAME uncloaking: the dns API gives canonical names", canonical === "github.com", canonical);
 
   // Backup: restoring a file replaces the settings; the original comes back the same way.
   const before = await send("getSettings", {}, ctl);

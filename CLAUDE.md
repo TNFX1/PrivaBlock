@@ -26,7 +26,8 @@ Ad and tracker blocker for Firefox and Chromium browsers (MPL-2.0). Current rele
 - `npm run build`: build both browsers into `dist/`
 - `node tests/browser/firefox-smoke.mjs`: headless Firefox over WebDriver BiDi (needs `MOZ_REMOTE_ALLOW_SYSTEM_ACCESS`)
 - `node tests/browser/realworld.mjs [--only a,b] [--out DIR]`: real sites in headless Helium three ways (no blocker / PrivaBlock / Helium's uBO, turned on and off per throwaway profile): blocked, leaked trackers, visible ads, page errors with messages, video start time. Nothing opens on screen. Note: the owner's network DNS (AdGuard Home) also blocks hosts, so some breakage shows in every mode.
-- `node tests/browser/chromium-smoke.mjs`: Chromium over CDP. For blocking measurements use Playwright's Chromium (`~/.cache/ms-playwright/`): Helium bundles uBO, which skews counts.
+- `node tests/browser/chromium-smoke.mjs`: Chrome over CDP. The test browser is Chrome for Testing in `~/.cache/chrome-for-testing/chrome` (install: `npx @puppeteer/browsers install chrome@stable --path ~/.cache/chrome-for-testing`, then repoint the `chrome` symlink); branded Chrome ignores `--load-extension`, Helium bundles uBO. YouTube ads only show when it is not driven by Playwright launch flags: spawn it and attach over CDP.
+- `tests/browser/youtube-home-{firefox,chrome}.mjs`: live YouTube home check (ad cells, holes in the grid). Run with and without the extension; logged out, the home page fills only after a search and two watched videos (the scripts do that).
 - `node tools/build.mjs --offline`: build from the cached lists when `filters.adtidy.org` is flaky
 - `npm run update-psl`: refresh the public suffix list
 

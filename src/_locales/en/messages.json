@@ -308,6 +308,45 @@
  "popupPicker": {
   "message": "Hide an element"
  },
+ "popupZapper": {
+  "message": "Remove an element now"
+ },
+ "popupZapperHint": {
+  "message": "Click things on the page to remove them until you reload. Nothing is saved."
+ },
+ "zapperTitle": {
+  "message": "Remove elements"
+ },
+ "zapperHint": {
+  "message": "Click what you want gone. It comes back when the page reloads. Esc to finish."
+ },
+ "zapperRemoved": {
+  "message": "Removed: $1"
+ },
+ "commandZap": {
+  "message": "Remove elements on this page until reload"
+ },
+ "popupSwitches": {
+  "message": "Block on this site"
+ },
+ "switchNoScript": {
+  "message": "JavaScript"
+ },
+ "switchNoScriptHint": {
+  "message": "The site's pages run no JavaScript. Many sites stop working without it."
+ },
+ "switchNoFonts": {
+  "message": "Web fonts"
+ },
+ "switchNoFontsHint": {
+  "message": "No web fonts load: text uses your computer's fonts, and icon fonts show as boxes."
+ },
+ "switchNoMedia": {
+  "message": "Video & audio"
+ },
+ "switchNoMediaHint": {
+  "message": "No video or audio files load on this site, autoplaying ones included."
+ },
  "pickerTitle": {
   "message": "Hide an element"
  },
@@ -442,5 +481,50 @@
  },
  "reportSource": {
   "message": "Company data: AdGuard companiesdb (CC BY-SA 4.0)."
+ },
+ "blockedTitle": {
+  "message": "Site blocked – PrivaBlock"
+ },
+ "blockedHeading": {
+  "message": "PrivaBlock blocked this site"
+ },
+ "blockedText": {
+  "message": "A filter list you use blocks this whole site, usually because it serves ads or tracks visitors."
+ },
+ "blockedBack": {
+  "message": "Go back"
+ },
+ "blockedProceed": {
+  "message": "Open it anyway"
+ },
+ "cookieRejectTitle": {
+  "message": "Reject cookie banners"
+ },
+ "cookieRejectHint": {
+  "message": "Where a site uses a known consent tool, PrivaBlock presses its “Reject all” button for you"
+ },
+ "popupBroken": {
+  "message": "Something broken on this site?"
+ },
+ "popupBrokenHint": {
+  "message": "Turns protection off here and reloads the page, so you can see whether that fixes it"
+ },
+ "trialText": {
+  "message": "Protection is off on this site and the page was reloaded. Is it working now?"
+ },
+ "trialKeep": {
+  "message": "Yes, keep it off here"
+ },
+ "trialUndo": {
+  "message": "No, turn it back on"
+ },
+ "trialReport": {
+  "message": "Tell us what broke (GitHub)"
+ },
+ "popupSaved": {
+  "message": "≈ $1 of data not downloaded"
+ },
+ "popupSavedShort": {
+  "message": "≈ $1"
  }
 }

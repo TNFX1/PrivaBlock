@@ -2,6 +2,31 @@
 
 ## Unreleased
 
+- Cookie banners: where a site uses a known consent tool, PrivaBlock now presses its *Reject all* button
+  (before, the banner was only hidden, which gives the site no answer). Settings > *Reject cookie banners*.
+- Global Privacy Control: every request carries `Sec-GPC: 1` and pages see `navigator.globalPrivacyControl`.
+- Popup: **Something broken on this site?** turns protection off there and reloads, then asks whether that
+  fixed it (keep it off, turn it back on, or report the site on GitHub).
+- Popup: an estimate of the data the blocked requests would have downloaded (Firefox also for today).
+
+- More of the lists' rules now work: regex filters (`/…/`, about 300), `$csp` (stops pop-under tabs and
+  miners on the sites the lists name), page-wide rules such as `*$frame,domain=…` and, on Firefox,
+  `$redirect-rule` on them and HTML filtering (`##^`, 69 rules: scripts taken out of a page before it runs).
+- Popup: **Block on this site** switches for JavaScript, web fonts, and video and audio, kept per site.
+- Popup: **Remove an element now** takes away what you click until the page reloads; nothing is saved.
+  Also a keyboard command (set its keys in the browser's extension shortcuts).
+- A visit to a site a list blocks whole now stops at a PrivaBlock page with *Go back* and *Open it anyway*
+  (before, the site opened and only its parts were blocked).
+- YouTube home: an ad cell no longer leaves a gap in the grid. The ads are taken out of the page's data
+  (new scriptlet `json-prune-var`), so the row fills with videos also when a Shorts shelf follows it.
+- Fewer "turn off your ad blocker" walls: new scriptlets `trusted-suppress-native-method`,
+  `trusted-override-element-method`, `trusted-create-html` and `prevent-innerHTML` (about 60 list rules).
+- Firefox: trackers hidden under a site's own subdomain (`metrics.site.com` pointing to a tracker by DNS
+  alias) are now blocked, as in uBlock Origin. Needs the `dns` permission.
+- Firefox: regex rules with lookahead (about 50) and `@@…$redirect-rule` exceptions (46) now work.
+- Chromium: regex rules the browser's engine refuses are left out one by one; about 30 of them, tied to
+  particular sites, are kept in a looser form it accepts.
+
 - Settings > Lists no longer warns "Many lists are on" with the Balanced profile (it did whenever the browser
   language added regional lists). The warning now shows only when more lists are on than Strict turns on.
 

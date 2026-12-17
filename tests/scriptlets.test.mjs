@@ -202,3 +202,34 @@ test("google-ima: the page gets the IMA SDK stand-in", () => {
   const run = page(["google-ima"]);
   assert.equal(run(`typeof window.google.ima.AdsLoader + typeof window.google.ima.AdDisplayContainer`), "functionfunction");
 });
+
+test("json-prune-var: prunes a page variable assigned as an object literal (YouTube's ytInitialData)", () => {
+  const run = page(["json-prune-var, ytInitialData, grid.[-].item.adSlot"]);
+  assert.equal(run(`var ytInitialData = { grid: [{ item: { video: 1 } }, { item: { adSlot: {} } }, { item: { video: 2 } }] }; JSON.stringify(window.ytInitialData)`), '{"grid":[{"item":{"video":1}},{"item":{"video":2}}]}');
+  assert.equal(run(`ytInitialData = { grid: [{ item: { adSlot: 1 } }] }; JSON.stringify(ytInitialData)`), '{"grid":[]}');
+});
+
+test("trusted-suppress-native-method: matching calls abort or do nothing, others go through", () => {
+  const run = page(["trusted-suppress-native-method, probe.check, /^area$/|{\"className\":\"adsbygoogle\"}, abort", "trusted-suppress-native-method, probe.make, /^area$/, prevent"],
+    {}, { globals: { probe: { check: (a, b) => `ok:${a}`, make: (t) => `made:${t}` } } });
+  assert.equal(run(`try { probe.check("area", { className: "adsbygoogle" }); "ran" } catch { "aborted" }`), "aborted");
+  assert.equal(run(`probe.check("area", { className: "other" })`), "ok:area");
+  assert.equal(run(`String(probe.make("area"))`), "undefined");
+  assert.equal(run(`probe.make("div")`), "made:div");
+});
+
+test("trusted-override-element-method: the method does nothing on matching elements", () => {
+  class Element { constructor(sel) { this.sel = sel; } matches(s) { return s === this.sel; } click() { return "clicked"; } }
+  const run = page(["trusted-override-element-method, Element.prototype.click, a[target=\"_blank\"]"], {}, { globals: { Element } });
+  assert.equal(run(`String(new Element('a[target="_blank"]').click())`), "undefined");
+  assert.equal(run(`new Element("button").click()`), "clicked");
+});
+
+test("prevent-innerHTML: text matching the pattern is not set", () => {
+  class Element { matches() { return true; } }
+  let stored = "";
+  Object.defineProperty(Element.prototype, "innerHTML", { configurable: true, get() { return stored; }, set(v) { stored = v; } });
+  const run = page(["prevent-innerHTML, *, location.reload"], {}, { globals: { Element } });
+  run(`const e = new Element(); e.innerHTML = "<b>hi</b>"; e.innerHTML = "<script>location.reload()</script>";`);
+  assert.equal(stored, "<b>hi</b>");
+});

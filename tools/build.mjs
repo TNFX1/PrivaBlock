@@ -76,7 +76,13 @@ async function buildChromiumRulesets(out, manifest) {
   // ever turns a call off, and the lists are enabled one by one.
   const scriptletExceptions = Object.values(parsedLists).flatMap((p) => p.scriptletExceptions);
   for (const [id, parsed] of Object.entries(parsedLists)) {
-    const { rules, skipped } = listToRules(parsed);
+    const built = listToRules(parsed);
+    const { skipped } = built;
+    // Regex rules stay out of the static rulesets: one Chromium refuses (its RE2 memory cap, which can't be
+    // checked here) makes the whole extension fail to load. The worker adds them as dynamic rules, each
+    // checked with isRegexSupported first.
+    const rules = built.rules.filter((r) => !r.condition.regexFilter);
+    const regexRules = built.rules.filter((r) => r.condition.regexFilter).map(({ id: _, ...r }) => r);
     await writeFile(`${out}/rulesets/${id}.json`, JSON.stringify(rules));
     const slim = (r) => ({ hosts: r.hosts, excludedHosts: r.excludedHosts, selector: r.selector, ...(r.procedural ? { procedural: r.procedural } : {}), ...(r.generic ? { generic: true } : {}) });
     // What the service worker needs beside the rulesets: cosmetic rules (generic ones too), $popup filters
@@ -86,6 +92,7 @@ async function buildChromiumRulesets(out, manifest) {
       popups: parsed.popups, popupExceptions: parsed.popupExceptions, hideExceptions: parsed.hideExceptions,
       // $removeparam lines as text: they hold RegExps, and the worker turns them into dynamic rules
       removeparamText: texts[id].split(/\r?\n/).filter((l) => /\$(?:.*,)?(?:removeparam|queryprune)(?:[=,]|$)/.test(l)).join("\n"),
+      regexRules,
     }));
     const shards = scriptletShards(scriptletData(parsed.scriptlets, scriptletExceptions));
     for (const [i, shard] of shards.entries()) await writeFile(`${out}/scriptlets/${id}-${i}.js`, handoffCode(shard.data));

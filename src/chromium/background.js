@@ -3,10 +3,10 @@
 import { Engine } from "../core/engine.js";
 import { parseList } from "../core/filters.js";
 import { LISTS, PROFILES, enabledLists } from "../core/lists.js";
-import { listToRules, removeparamRules, siteDisabledRule } from "../core/dnr.js";
+import { listToRules, removeparamRules, siteDisabledRule, siteSwitchRules, relaxedRegexRule, PRIORITY, STRICT_PAGE, GPC_RULE } from "../core/dnr.js";
 import { normalizeHost, domainMatches, siteOf } from "../core/psl.js";
 import { companyOf, addHit, summary, pageCompanies } from "../core/report.js";
-import { loadSettings, migrate, fetchList, siteForUrl, pickerFilter, withFilter, backupValues, today } from "../core/runtime.js";
+import { loadSettings, migrate, fetchList, siteForUrl, pickerFilter, withFilter, backupValues, today, SITE_SWITCHES, switchOn, withSwitch } from "../core/runtime.js";
 import { hostMatches } from "../core/scriptlets.js";
 
 const dnr = chrome.declarativeNetRequest;
@@ -48,6 +48,8 @@ async function customListText(list, force) {
 /** Rebuild every dynamic rule: per-site switches first, then user filters and custom lists. */
 async function applyDynamicRules(settings, force = false) {
   const rules = settings.disabledSites.map((site, i) => siteDisabledRule(i + 1, site));
+  rules.push(...siteSwitchRules(settings.siteSwitches).map((r) => ({ id: 0, ...r }))); // ids are set below
+  rules.push({ id: 0, ...GPC_RULE });
   const lists = {};
   const sources = [{ id: "user", text: settings.myFilters }];
   for (const list of Object.values(settings.customLists)) {
@@ -63,15 +65,29 @@ async function applyDynamicRules(settings, force = false) {
   let truncated = 0;
   const params = { rules: [], exceptions: [] }; // $removeparam of enabled bundled lists and user filters
   for (const id of enabledLists(settings.profile, settings.listOverrides)) {
-    const parsed = parseList((await bundledCosmetic(id))?.removeparamText || "", id);
+    const bundled = await bundledCosmetic(id);
+    const parsed = parseList(bundled?.removeparamText || "", id);
     params.rules.push(...parsed.removeparams);
     params.exceptions.push(...parsed.removeparamExceptions);
+    // The bundled lists' regex rules (kept out of the static rulesets, see tools/build.mjs)
+    for (const r of bundled?.regexRules || []) {
+      const usable = rules.length < MAX_DYNAMIC && (await usableRegexRule(r));
+      if (usable) rules.push({ ...usable, id: 0 });
+    }
   }
   for (const { id, text } of sources) {
     const parsed = parseList(text, id);
     params.rules.push(...parsed.removeparams);
     params.exceptions.push(...parsed.removeparamExceptions);
-    const { rules: converted, skipped } = listToRules(parsed, rules.length + 1);
+    const built = listToRules(parsed, rules.length + 1);
+    let { skipped } = built;
+    // One regex Chromium refuses would fail the whole updateDynamicRules call: check each first.
+    const converted = [];
+    for (const r of built.rules) {
+      const usable = r.condition.regexFilter ? await usableRegexRule(r) : r;
+      if (usable) converted.push(usable);
+      else skipped++;
+    }
     const room = MAX_DYNAMIC - rules.length;
     rules.push(...converted.slice(0, Math.max(0, room)));
     truncated += Math.max(0, converted.length - room);
@@ -81,9 +97,29 @@ async function applyDynamicRules(settings, force = false) {
   const room = Math.max(0, MAX_DYNAMIC - rules.length);
   rules.push(...cleaning.slice(0, room));
   truncated += Math.max(0, cleaning.length - room);
+  rules.forEach((r, i) => { r.id = i + 1; }); // skipped regex rules leave gaps that later lists' ids would reuse
   const old = await dnr.getDynamicRules();
   await dnr.updateDynamicRules({ removeRuleIds: old.map((r) => r.id), addRules: rules });
   await chrome.storage.local.set({ dynamicStatus: { lists, truncated, count: rules.length, max: MAX_DYNAMIC, updated: Date.now() } });
+}
+
+// Chromium's answer per regex (RE2 refuses some, e.g. over its memory cap): one refused regex would fail the whole
+// updateDynamicRules call. Kept for the worker's life; the answer only changes with the browser.
+const regexChecked = new Map();
+/** The rule, a relaxed copy Chromium accepts (dnr.js relaxedRegexRule), or null. */
+async function usableRegexRule(rule) {
+  if (await regexSupported(rule)) return rule;
+  const relaxed = relaxedRegexRule(rule);
+  return relaxed && (await regexSupported(relaxed)) ? relaxed : null;
+}
+
+async function regexSupported(rule) {
+  const key = `${rule.condition.isUrlFilterCaseSensitive ? 1 : 0}${rule.condition.regexFilter}`;
+  if (!regexChecked.has(key)) {
+    const { isSupported } = await dnr.isRegexSupported({ regex: rule.condition.regexFilter, isCaseSensitive: !!rule.condition.isUrlFilterCaseSensitive });
+    regexChecked.set(key, isSupported);
+  }
+  return regexChecked.get(key);
 }
 
 async function applyAll(force = false) {
@@ -400,6 +436,7 @@ const handlers = {
     return {
       site, tabId: tab?.id, web: !!site,
       siteDisabled: !!site && settings.disabledSites.includes(site),
+      switches: Object.fromEntries(SITE_SWITCHES.map((n) => [n, switchOn(settings, n, site)])),
       pageBlocked,
       companies: pageCompanies(tab ? (await loadTabCounts()).get(tab.id)?.co : {}),
       ruleCount: await enabledRuleCount(settings), loading: false,
@@ -451,6 +488,7 @@ const handlers = {
   },
   saveMyFilters: ({ text }) => updateSetting({ myFilters: String(text || "") }),
   setShowBadge: ({ enabled }) => updateSetting({ showBadge: !!enabled }),
+  setCookieReject: ({ enabled }) => updateSetting({ cookieReject: !!enabled }),
   async setSiteEnabled({ site, enabled, tabId }) {
     site = normalizeHost(site);
     if (!site) return { ok: false };
@@ -461,6 +499,14 @@ const handlers = {
     await updateSetting({ disabledSites: [...sites] });
     if (Number.isInteger(tabId)) chrome.tabs.reload(tabId).catch(() => {});
     else await clearSiteBadges(site, enabled);
+    return { ok: true };
+  },
+  async setSiteSwitch({ site, name, enabled, tabId }) {
+    site = normalizeHost(site);
+    if (!site || !SITE_SWITCHES.includes(name)) return { ok: false };
+    const settings = await loadSettings(chrome.storage.local);
+    await updateSetting({ siteSwitches: withSwitch(settings.siteSwitches, name, site, !!enabled) });
+    if (Number.isInteger(tabId)) chrome.tabs.reload(tabId).catch(() => {});
     return { ok: true };
   },
   async openLogger() {
@@ -486,6 +532,7 @@ const handlers = {
     return {
       enabled: true, selectors: engine.cosmeticFor(h), procedural: engine.proceduralFor(h), scriptlets: engine.scriptletsFor(h),
       generic: engine.genericHighFor(h), genericOff: engine.hidingOff(h).generic,
+      consent: (await loadSettings(chrome.storage.local)).cookieReject,
     };
   },
   // The page's classes and ids → generic selectors that start with one of them.
@@ -495,8 +542,29 @@ const handlers = {
     if (!h || disabledSites.some((d) => domainMatches(h, d)) || !Array.isArray(tokens)) return { selectors: [] };
     return { selectors: engine.genericFor(h, tokens.slice(0, 5000).map(String)) };
   },
-  async startPicker() {
-    return startPicker(await activeTab());
+  // The "blocked" page asks which address was stopped, and "Open it anyway" lets that host's visits through
+  // (a session rule: until the browser closes).
+  async strictInfo(_, sender) {
+    const tabId = sender.tab?.id;
+    const key = `strict-${tabId}`;
+    return { url: strictSeen.get(tabId) || (await chrome.storage.session.get(key))[key] || "" };
+  },
+  async strictBypass({ url }) {
+    let host;
+    try {
+      host = new URL(url).hostname;
+    } catch {
+      return { ok: false };
+    }
+    const session = await dnr.getSessionRules();
+    if (!session.some((r) => r.condition.requestDomains?.includes(host) && r.action.type === "allow")) {
+      const id = Math.max(0, ...session.map((r) => r.id)) + 1;
+      await dnr.updateSessionRules({ addRules: [{ id, priority: PRIORITY.siteDisabled, action: { type: "allow" }, condition: { requestDomains: [host], resourceTypes: ["main_frame"] } }] });
+    }
+    return { ok: true };
+  },
+  async startPicker({ mode } = {}) {
+    return startPicker(await activeTab(), mode);
   },
   // From the picker in a page: the rule is built here, for the page the message came from.
   async pickerCreate({ selector }, sender) {
@@ -589,12 +657,25 @@ async function checkPopup(tabId, url) {
   if (engine.popupBlocked({ url, pageHost: watch.pageHost })) chrome.tabs.remove(tabId).catch(() => {});
 }
 
+// ------------------------------------------------------------------ strict blocking
+
+// A visit the lists stop goes to ui/blocked.html (a DNR redirect, see dnr.js): note the address it was for,
+// so the page can show it and offer to open it anyway.
+const strictSeen = new Map(); // tabId → address
+chrome.webRequest.onBeforeRedirect.addListener((d) => {
+  if (!d.redirectUrl?.startsWith(chrome.runtime.getURL(STRICT_PAGE.slice(1)))) return;
+  strictSeen.set(d.tabId, d.url);
+  chrome.storage.session.set({ [`strict-${d.tabId}`]: d.url }).catch(() => {});
+}, { urls: ["<all_urls>"], types: ["main_frame"] });
+
 // ------------------------------------------------------------------ element picker & shortcuts
 
-async function startPicker(tab) {
+async function startPicker(tab, mode = "pick") {
+  mode = mode === "zap" ? "zap" : "pick";
   const site = siteForUrl(tab?.url);
   const { disabledSites } = await loadSettings(chrome.storage.local);
   if (!site || disabledSites.some((d) => domainMatches(site, d))) return { ok: false };
+  await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: (m) => { globalThis.privablockPickerMode = m; }, args: [mode] });
   await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["content/picker.js"] });
   return { ok: true };
 }
@@ -602,6 +683,7 @@ async function startPicker(tab) {
 chrome.commands.onCommand.addListener(async (command, tab) => {
   tab ??= await activeTab();
   if (command === "pick-element") startPicker(tab).catch(() => {});
+  if (command === "zap-element") startPicker(tab, "zap").catch(() => {});
   if (command === "toggle-site") {
     const site = siteForUrl(tab?.url);
     if (!site) return;

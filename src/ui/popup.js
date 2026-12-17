@@ -2,6 +2,16 @@ import { api, t, applyI18n, send, $, formatNumber } from "./common.js";
 import { ROW, quillCount, quillShape } from "../core/quills.js";
 
 const SVG = "http://www.w3.org/2000/svg";
+// shortcut: a blocked ad or tracker request is counted as ~15 kB not downloaded (scripts are more, pixels
+// less); measure real sizes per type if the figure ever needs to be exact.
+const BYTES_PER_BLOCK = 15_000;
+
+/** "≈ 340 kB" / "≈ 18 MB" of data the blocked requests would have downloaded. */
+function savedData(count) {
+  const bytes = count * BYTES_PER_BLOCK;
+  const [value, unit] = bytes >= 1e6 ? [bytes / 1e6, "megabyte"] : [bytes / 1e3, "kilobyte"];
+  return new Intl.NumberFormat(api.i18n.getUILanguage(), { style: "unit", unit, maximumFractionDigits: value < 10 ? 1 : 0 }).format(value);
+}
 const CAPTIONS = { on: "popupCaption", empty: "popupCaptionEmpty", off: "popupCaptionOff", page: "popupCaptionPage", unavailable: "popupUnavailable" };
 
 let stats = null;
@@ -20,7 +30,18 @@ function render(s, c) {
   $("caption").textContent = t(CAPTIONS[state]);
   $("todayRow").hidden = !(s && c?.dailyStats);
   $("picker").hidden = state === "page" || state === "off" || state === "unavailable";
-  $("today").textContent = formatNumber(s?.dailyBlocked);
+  $("zapper").hidden = $("picker").hidden;
+  // "Something broken here": protection off for the site as a trial; the panel asks whether that fixed it.
+  const trial = !!s?.web && state === "off" && localStorage.getItem("trial") === s.site;
+  $("trial").hidden = !trial;
+  $("broken").hidden = $("picker").hidden;
+  if (trial) $("trialReport").href = `https://github.com/TNFX1/PrivaBlock/issues/new?title=${encodeURIComponent(`Broken site: ${s.site}`)}&body=${encodeURIComponent(`Page: ${s.site}\nWhat is broken:\n`)}`;
+  $("today").textContent = s?.dailyBlocked ? `${formatNumber(s.dailyBlocked)} · ${t("popupSavedShort", savedData(s.dailyBlocked))}` : formatNumber(s?.dailyBlocked);
+  $("saved").hidden = state !== "on";
+  if (state === "on") $("saved").textContent = t("popupSaved", savedData(s.pageBlocked));
+  // Per-site switches: their own choice, so they show (and hold) also while protection is off.
+  $("switches").hidden = !s?.web;
+  for (const b of document.querySelectorAll("[data-switch]")) b.setAttribute("aria-pressed", String(!!s?.switches?.[b.dataset.switch]));
   drawQuills(state === "on" ? quillCount(s.pageBlocked) : 0);
   drawCompanies(state === "on" ? s.companies || [] : []);
 }
@@ -94,6 +115,38 @@ $("siteSwitch").addEventListener("change", async (event) => {
   pending--;
   await refresh();
 });
+for (const b of document.querySelectorAll("[data-switch]")) {
+  b.addEventListener("click", async () => {
+    if (!stats?.web) return;
+    const on = b.getAttribute("aria-pressed") !== "true";
+    b.setAttribute("aria-pressed", String(on));
+    pending++;
+    flips++;
+    await send("setSiteSwitch", { site: stats.site, name: b.dataset.switch, enabled: on, tabId: stats.tabId });
+    pending--;
+    await refresh();
+  });
+}
+async function setSite(enabled) {
+  pending++;
+  flips++;
+  await send("setSiteEnabled", { site: stats.site, enabled, tabId: stats.tabId });
+  pending--;
+  await refresh();
+}
+$("broken").addEventListener("click", () => {
+  if (!stats?.web) return;
+  localStorage.setItem("trial", stats.site);
+  setSite(false);
+});
+$("trialKeep").addEventListener("click", () => {
+  localStorage.removeItem("trial");
+  refresh();
+});
+$("trialUndo").addEventListener("click", () => {
+  localStorage.removeItem("trial");
+  setSite(true);
+});
 $("companies").addEventListener("click", () => {
   const open = $("companyList").hidden;
   $("companyList").hidden = !open;
@@ -101,6 +154,10 @@ $("companies").addEventListener("click", () => {
 });
 $("picker").addEventListener("click", async () => {
   const res = await send("startPicker");
+  if (res?.ok) window.close();
+});
+$("zapper").addEventListener("click", async () => {
+  const res = await send("startPicker", { mode: "zap" });
   if (res?.ok) window.close();
 });
 $("logger").addEventListener("click", async () => {
