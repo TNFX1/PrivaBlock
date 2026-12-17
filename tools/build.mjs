@@ -92,6 +92,8 @@ async function buildChromiumRulesets(out, manifest) {
       popups: parsed.popups, popupExceptions: parsed.popupExceptions, hideExceptions: parsed.hideExceptions,
       // $removeparam lines as text: they hold RegExps, and the worker turns them into dynamic rules
       removeparamText: texts[id].split(/\r?\n/).filter((l) => /\$(?:.*,)?(?:removeparam|queryprune)(?:[=,]|$)/.test(l)).join("\n"),
+      // $urlskip lines as text too: the worker sends such links' tabs straight to the real address
+      urlskipText: texts[id].split(/\r?\n/).filter((l) => /\$(?:.*,)?urlskip(?:[=,]|$)/.test(l)).join("\n"),
       regexRules,
     }));
     const shards = scriptletShards(scriptletData(parsed.scriptlets, scriptletExceptions));

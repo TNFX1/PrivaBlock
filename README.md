@@ -17,7 +17,7 @@
 
 Part of the [PrivaApps](https://tnfx1.github.io) family with [PrivaVault](https://github.com/TNFX1/PrivaVault) and [PrivaClean](https://github.com/TNFX1/PrivaClean).
 
-<img src="docs/images/popup.png" width="49%" alt="The PrivaBlock popup on a news page in the light theme: 46 requests blocked, a row of white quills, today's total, Logger and Settings"> <img src="docs/images/popup-dark.png" width="49%" alt="The same popup in the dark theme">
+<img src="docs/images/popup.png" width="49%" alt="The PrivaBlock popup on a news page in the light theme: 46 requests blocked, about 690 kB of data not downloaded, a row of white quills, per-site switches, the companies blocked, today's total and the page tools"> <img src="docs/images/popup-dark.png" width="49%" alt="The same popup in the dark theme">
 
 </div>
 
@@ -49,8 +49,8 @@ as a zip, for loading by hand (`chrome://extensions` → *Developer mode* → *L
   Usercentrics, Quantcast and others), PrivaBlock presses its *Reject all* for you. Can be turned off.
 - **Global Privacy Control**: every site is told you don't want your data sold or shared.
 - **Clean links**: `utm_*`, `fbclid`, YouTube's `si`, Instagram's `igsh` and other tracking parameters are removed
-  before a page loads; right-click a link for *Copy clean link*. On Firefox, redirect links (mail click trackers,
-  affiliate hops) go straight to the real address.
+  before a page loads; right-click a link for *Copy clean link*. Redirect links (mail click trackers, affiliate
+  hops) go straight to the real address.
 - **Privacy report in plain words**: the popup names the companies blocked on the page ("6 companies: Google,
   Meta, Yandex +3"); *Settings > Report* shows the last 7 days. It stays in your browser.
 - **Optional fingerprinting protection** on Firefox (off by default).
@@ -100,7 +100,7 @@ PrivaBlock works differently in the two browser families, because they give exte
 network filters (`||example.com^`, `$third-party`, `$domain=`, resource types,
 `$important`, `@@` exceptions, `$popup`, `$redirect` / `$redirect-rule` to PrivaBlock's own stand-in
 resources (including a Google IMA stand-in for video players), `$badfilter`, `$generichide` / `$elemhide`,
-`$removeparam`, `$urlskip` (Firefox), `$denyallow`, `$method`, `$all`, `$csp`, regex filters `/…/`, page-wide
+`$removeparam`, `$urlskip`, `$denyallow`, `$method`, `$all`, `$csp`, regex filters `/…/`, page-wide
 filters such as `*$frame,domain=`), `site.*` domains (the site under any
 domain ending, for sites that keep moving),
 hosts files, element hiding both site-specific (`example.com##.ad`) and generic (`##.ad`, looked up from the
@@ -114,7 +114,7 @@ answers every ad request with "no ads"), the anti-adblock ones trusted-suppress-
 trusted-override-element-method, trusted-create-html and prevent-innerHTML, and more, with their usual aliases).
 On Firefox, regex filters may use lookahead, `@@…$redirect-rule` exceptions turn surrogates off, and hosts
 hidden behind a DNS alias (CNAME cloaking, `metrics.site.com` → a tracker) are checked under their real name
-(`@@…$cname` exempts a host). `v2:` JSONPath and `##^responseheader()` are skipped. On Chromium, `$redirect-rule`, `$urlskip`, HTML filtering
+(`@@…$cname` exempts a host). `v2:` JSONPath and `##^responseheader()` are skipped. On Chromium, `$redirect-rule`, HTML filtering
 and `$domain=site.*` network filters are skipped (declarativeNetRequest can't express them), `$removeparam`
 takes plain parameter names only, a value-specific `@@…$csp=` exception lifts all of that page's `$csp`
 policies, and regex filters Chromium's engine refuses are left out (or, where the filter is tied to sites,

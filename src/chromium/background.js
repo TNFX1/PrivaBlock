@@ -168,6 +168,9 @@ async function cosmeticEngine() {
         const data = await bundledCosmetic(id);
         const params = parseList(data.removeparamText || "", id);
         engine.addRemoveparams(params.removeparams, params.removeparamExceptions);
+        const skips = parseList(data.urlskipText || "", id);
+        for (const f of skips.urlskips) engine.urlskips.add(f);
+        for (const f of skips.urlskipExceptions) engine.urlskipExceptions.add(f);
         engine.addCosmetic(data.cosmetic, data.exceptions); // scriptlets of bundled lists are registered instead
         engine.addPopups(data.popups, data.popupExceptions);
         engine.addHideExceptions(data.hideExceptions);
@@ -188,6 +191,8 @@ async function cosmeticEngine() {
       engine.addPopups(parsed.popups, parsed.popupExceptions);
       engine.addHideExceptions(parsed.hideExceptions);
       engine.addRemoveparams(parsed.removeparams, parsed.removeparamExceptions);
+      for (const f of parsed.urlskips) engine.urlskips.add(f);
+      for (const f of parsed.urlskipExceptions) engine.urlskipExceptions.add(f);
     }
     return { engine, disabledSites: settings.disabledSites };
   })();
@@ -283,6 +288,19 @@ chrome.webRequest.onErrorOccurred.addListener((details) => {
     countCompany(c, details);
   });
 }, { urls: ["<all_urls>"] });
+// $urlskip: a tab opening a tracking redirect link (mail click trackers, affiliate hops) goes straight to the
+// real address inside it. declarativeNetRequest can't decode that address, so the tab is sent there instead.
+chrome.webRequest.onBeforeRequest.addListener((d) => {
+  if (d.tabId < 0) return;
+  (async () => {
+    const { engine, disabledSites } = await cosmeticEngine();
+    const host = hostOf(d.url);
+    if (!host || disabledSites.some((s) => domainMatches(host, s))) return;
+    const to = engine.skipUrl({ url: d.url, pageHost: hostOf(d.initiator || "") || host });
+    if (to) chrome.tabs.update(d.tabId, { url: to }).catch(() => {});
+  })();
+}, { urls: ["http://*/*", "https://*/*"], types: ["main_frame"] });
+
 // A request answered with one of PrivaBlock's surrogates ($redirect) was blocked too; count it the same way.
 const SURROGATES = chrome.runtime.getURL("redirects/");
 chrome.webRequest.onBeforeRedirect.addListener((details) => {

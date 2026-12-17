@@ -22,7 +22,7 @@ const check = (name, ok, detail = "") => {
 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-const MY_FILTERS = ["127.0.0.1##.pb-hide-me", "127.0.0.1##.pb-proc:has-text(Sponsored)", "127.0.0.1##+js(set, pbTest, true)", "##.pb-generic-ad", "/ima3.js$script,redirect=google-ima.js,domain=127.0.0.1", "||127.0.0.1^$removeparam=pbtrack", "||strict-test.example^"].join("\n");
+const MY_FILTERS = ["127.0.0.1##.pb-hide-me", "127.0.0.1##.pb-proc:has-text(Sponsored)", "127.0.0.1##+js(set, pbTest, true)", "##.pb-generic-ad", "/ima3.js$script,redirect=google-ima.js,domain=127.0.0.1", "||127.0.0.1^$removeparam=pbtrack", "||strict-test.example^", "||127.0.0.1^*/goto?$urlskip=?to -base64,doc"].join("\n");
 const PAGE = `<!doctype html><title>t</title><div class="pb-hide-me">cosmetic target</div>
 <div class="pb-proc">Sponsored content</div><div class="pb-generic-ad">generic</div><script src="/ima3.js"></script><div class="pb-pick-me" style="width:300px;height:60px;background:#eee">pick me</div><div class="pb-zap-me" style="width:300px;height:60px;background:#ddd">zap me</div><div id="onetrust-banner-sdk"><button id="onetrust-reject-all-handler" onclick="window.pbRejected = true">Reject all</button></div><script>
 window.results = {};
@@ -190,6 +190,12 @@ try {
     // Cookie banners: a known consent tool's "Reject all" is pressed; Global Privacy Control is sent and set.
     const consent = await evaluate("JSON.stringify({ rejected: window.pbRejected === true, gpc: navigator.globalPrivacyControl })");
     check("cookie banner rejected, Global Privacy Control header and navigator flag", consent === '{"rejected":true,"gpc":true}' && gpcSeen === "1", JSON.stringify({ consent, gpcSeen }));
+
+    // $urlskip: the tab is sent from a redirect link straight to the address inside it.
+    await page.call("Page.navigate", { url: `${pageUrl}goto?to=${encodeURIComponent(btoa(`${pageUrl}empty?landed=1`))}` });
+    await sleep(2000);
+    const landed = await evaluate("location.pathname + location.search");
+    check("$urlskip: a redirect link goes straight to its destination", landed === "/empty?landed=1", landed);
 
     // Strict blocking: a visit to a site blocked whole lands on the "blocked" page; "Open it anyway" goes on.
     const strictUrl = "https://strict-test.example/path?x=1";

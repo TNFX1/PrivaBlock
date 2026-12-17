@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Chromium: redirect links (mail click trackers, affiliate hops) now go straight to the real address, as on
+  Firefox (about 210 list rules).
+- Popup in English: the third site switch is called *Media* ("Video & audio" didn't fit).
+
 ## 3.4.5 — 2026-12-17
 
 - Popup: the "data not downloaded" line no longer runs into the row of quills.

@@ -342,7 +342,7 @@
   "message": "No web fonts load: text uses your computer's fonts, and icon fonts show as boxes."
  },
  "switchNoMedia": {
-  "message": "Video & audio"
+  "message": "Media"
  },
  "switchNoMediaHint": {
   "message": "No video or audio files load on this site, autoplaying ones included."
