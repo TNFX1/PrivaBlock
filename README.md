@@ -10,7 +10,10 @@
 [![License](https://img.shields.io/badge/license-MPL--2.0-2f5bea)](LICENSE)
 [![Website](https://img.shields.io/badge/website-tnfx1.github.io-2f5bea)](https://tnfx1.github.io/#block)
 
-[Install](#install) · [How it works](#how-it-works) · [Privacy](#privacy) · [Build](#build) · [Türkçe](#türkçe)
+[![Firefox Add-ons](https://img.shields.io/amo/v/privablock?label=Firefox%20Add-ons&color=2f5bea)](https://addons.mozilla.org/firefox/addon/privablock/)
+[![Chrome Web Store](https://img.shields.io/badge/Chrome%20Web%20Store-install-2f5bea)](https://chromewebstore.google.com/detail/privablock/bphhhdflmnbnjefjdhmicpcbgigiolhf)
+
+[Install](#install) · [What it does](#what-it-does) · [How it works](#how-it-works) · [Privacy](#privacy) · [Build](#build) · [Türkçe](#türkçe)
 
 Part of the [PrivaApps](https://tnfx1.github.io) family with [PrivaVault](https://github.com/TNFX1/PrivaVault) and [PrivaClean](https://github.com/TNFX1/PrivaClean).
 
@@ -18,55 +21,55 @@ Part of the [PrivaApps](https://tnfx1.github.io) family with [PrivaVault](https:
 
 </div>
 
-## What it does
-
-- **Blocks ads and trackers** with well-known filter lists: uBlock filters, EasyList, EasyPrivacy, HaGeZi, AdGuard,
-  and the Adblock Warning Removal List against "turn off your ad blocker" walls. AdGuard – Turkish and
-  PrivaBlock – Türkiye (KVKK and cookie notices on Turkish sites) are on by default when your browser is
-  in Turkish, and PrivaBlock's own *Fixes* list repairs sites the other
-  lists break or miss (Turkish TV live streams, film and series sites).
-- **Hides leftover ad boxes and sticky ad bars** on pages (site-specific and generic element hiding),
-  including YouTube's ad slots, and runs the lists' procedural rules (`:has-text()`, `:upward()`…).
-- **Closes pop-up ad tabs** that pages open (`$popup` filters).
-- **Skips redirect links** (Firefox): mail click trackers and affiliate hops go straight to the real
-  address (`$urlskip`).
-- **Cleans links**: tracking parameters (`utm_*`, `fbclid`, YouTube's `si`, Instagram's `igsh`…) are removed from
-  addresses before pages load (`$removeparam` filters, AdGuard – URL Tracking), and right-clicking a link
-  gives *Copy clean link*.
-- **Scriptlets**: the lists' `+js()` rules that defuse anti-adblock walls, pop-ups and cookie banners
-  inside the page (PrivaBlock's own implementation of the common ones).
-- **Element picker**: click any part of a page to hide it from then on (popup, or <kbd>Alt+Shift+H</kbd>).
-- **Rejects cookie banners**: where a site uses a known consent tool (OneTrust, Cookiebot, Didomi, Usercentrics,
-  Quantcast and others), PrivaBlock presses its *Reject all* button, so the site gets an answer instead of a
-  hidden banner. It can be turned off in Settings.
-- **Global Privacy Control**: every site is told you don't want your data sold or shared (`Sec-GPC: 1` and
-  `navigator.globalPrivacyControl`).
-- **Something broken on this site?** in the popup turns protection off there and reloads; then *keep it off*,
-  *turn it back on*, or report the site.
-- **Data not downloaded**: the popup estimates what the blocked requests would have cost (about 15 kB each).
-- **Remove an element now**: click things on a page to make them go away until you reload; nothing is saved.
-- **Per-site switches** in the popup: block JavaScript, web fonts, or video and audio on one site.
-- **Blocked-site page**: a visit to a site a list blocks whole stops at a PrivaBlock page that says so, with
-  *Go back* and *Open it anyway* (strict blocking, as in uBlock Origin).
-- **Three profiles**: Light, Balanced (default) and Strict, or pick lists one by one.
-- **Your own rules** in Adblock syntax, and any public filter list by URL.
-- **Privacy report in plain words**: the popup names the companies whose trackers were blocked on the
-  page ("6 companies: Google, Meta, Yandex +3"), and *Settings > Report* shows the last 7 days: who tried
-  most and on which sites. It stays in your browser and can be turned off.
-- **Shows what it blocked**: a count on the toolbar icon, and in the popup the page's total with a row
-  of quills, one per blocked request (Firefox also shows today's total).
-- **Turn it off per site** from the switch in the popup (or a keyboard shortcut you set).
-- **Backup**: save your settings, lists and filters to a file and restore them in another browser.
-- **Logger** that shows what was blocked on a tab and which list blocked it.
-- **Optional fingerprinting protection** on Firefox, off by default.
-- English and Turkish; light and dark theme follow your system.
-
 ## Install
 
-| Browser | How |
+| Browser | |
 | --- | --- |
-| Firefox (desktop and Android) | [addons.mozilla.org/firefox/addon/privablock](https://addons.mozilla.org/firefox/addon/privablock/) |
-| Chrome, Brave, Edge, Vivaldi, Helium… | Not in the Chrome Web Store yet. Download `privablock-chromium-*.zip` from [Releases](https://github.com/TNFX1/PrivaBlock/releases), unzip it, open `chrome://extensions`, turn on *Developer mode*, *Load unpacked*, pick the folder. |
+| **Firefox** (desktop and Android) | [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/privablock/) |
+| **Chrome, Brave, Edge, Vivaldi, Opera, Helium…** | [Chrome Web Store](https://chromewebstore.google.com/detail/privablock/bphhhdflmnbnjefjdhmicpcbgigiolhf) |
+
+The stores update PrivaBlock by themselves. Each version is also on [Releases](https://github.com/TNFX1/PrivaBlock/releases)
+as a zip, for loading by hand (`chrome://extensions` → *Developer mode* → *Load unpacked*).
+
+## What it does
+
+### Blocks
+- **Ads and trackers**, with well-known filter lists: uBlock filters, EasyList, EasyPrivacy, HaGeZi, AdGuard and
+  the Adblock Warning Removal List. Three profiles (Light, Balanced, Strict), or pick lists one by one.
+- **Turkish sites**: with the browser in Turkish, AdGuard – Turkish and PrivaBlock – Türkiye (KVKK and cookie
+  notices) are on by default. PrivaBlock's own *Fixes* list repairs what other lists break or miss.
+- **Leftover ad boxes, sticky bars and YouTube ad slots**, without holes in the page: on YouTube's home the ads
+  are taken out of the page's data, so the grid fills with videos.
+- **"Turn off your ad blocker" walls**, pop-up ad tabs, and video-player ads (a stand-in ad SDK answers "no ads").
+- **Whole sites the lists block**: you get a PrivaBlock page saying so, with *Go back* and *Open it anyway*.
+- **Trackers hidden under a site's own name** (`metrics.site.com` that is really a tracker; Firefox).
+
+### Protects your privacy
+- **Rejects cookie banners**: where a site uses a known consent tool (OneTrust, Cookiebot, Didomi,
+  Usercentrics, Quantcast and others), PrivaBlock presses its *Reject all* for you. Can be turned off.
+- **Global Privacy Control**: every site is told you don't want your data sold or shared.
+- **Clean links**: `utm_*`, `fbclid`, YouTube's `si`, Instagram's `igsh` and other tracking parameters are removed
+  before a page loads; right-click a link for *Copy clean link*. On Firefox, redirect links (mail click trackers,
+  affiliate hops) go straight to the real address.
+- **Privacy report in plain words**: the popup names the companies blocked on the page ("6 companies: Google,
+  Meta, Yandex +3"); *Settings > Report* shows the last 7 days. It stays in your browser.
+- **Optional fingerprinting protection** on Firefox (off by default).
+
+### Puts you in control
+- **Something broken on this site?** One button turns protection off there and reloads; then keep it off,
+  turn it back on, or report the site.
+- **Per-site switches**: block JavaScript, web fonts, or video and audio on one site.
+- **Element picker** (<kbd>Alt+Shift+H</kbd>) hides a part of a page for good; **Remove an element now** takes it
+  away until you reload.
+- **Your own rules** in Adblock syntax, and any public filter list by its address.
+- **Backup** of settings, lists and filters to a file.
+
+### Shows what it did
+- A count on the toolbar icon; in the popup the page's total, a row of quills (one per blocked request) and an
+  estimate of the data not downloaded.
+- A **logger** with every blocked request and the list that blocked it.
+
+English and Turkish; light and dark theme follow your system.
 
 ## Uninstall
 
@@ -74,7 +77,7 @@ Part of the [PrivaApps](https://tnfx1.github.io) family with [PrivaVault](https:
 | --- | --- |
 | Firefox (desktop) | `about:addons` → PrivaBlock → **⋯ → Remove** |
 | Firefox (Android) | Menu → **Extensions** → PrivaBlock → **Remove** |
-| Chrome, Brave, Edge, Vivaldi, Helium… | `chrome://extensions` → PrivaBlock → **Remove**, then delete the folder you unzipped |
+| Chrome, Brave, Edge, Vivaldi, Opera, Helium… | `chrome://extensions` → PrivaBlock → **Remove** |
 
 The browser deletes PrivaBlock's settings and counters together with the extension; nothing is left on disk.
 
@@ -91,7 +94,10 @@ PrivaBlock works differently in the two browser families, because they give exte
 | Blocked count | Counted by PrivaBlock as it blocks | Toolbar: the browser's own count. Popup: counted live from blocked-request events (`webRequest`, read-only), which also include requests blocked by other content blockers |
 | Fingerprinting protection | Optional: turns on Firefox's own *resist fingerprinting* (off by default) | — |
 
-Supported filter syntax: network filters (`||example.com^`, `$third-party`, `$domain=`, resource types,
+<details>
+<summary>Supported filter syntax</summary>
+
+network filters (`||example.com^`, `$third-party`, `$domain=`, resource types,
 `$important`, `@@` exceptions, `$popup`, `$redirect` / `$redirect-rule` to PrivaBlock's own stand-in
 resources (including a Google IMA stand-in for video players), `$badfilter`, `$generichide` / `$elemhide`,
 `$removeparam`, `$urlskip` (Firefox), `$denyallow`, `$method`, `$all`, `$csp`, regex filters `/…/`, page-wide
@@ -113,6 +119,8 @@ and `$domain=site.*` network filters are skipped (declarativeNetRequest can't ex
 takes plain parameter names only, a value-specific `@@…$csp=` exception lifts all of that page's `$csp`
 policies, and regex filters Chromium's engine refuses are left out (or, where the filter is tied to sites,
 kept with long repeats such as `{30,}` loosened to `+`).
+
+</details>
 
 As in uBlock Origin, filters that rewrite what a page receives or runs are accepted only from uBlock
 Origin's own lists (uBlock filters, Quick fixes, Unbreak, Privacy), never from other lists, custom lists
@@ -156,36 +164,38 @@ src/_locales/   en, tr
 
 ## Türkçe
 
-Türkçe tanıtım ve indirme sayfası: [tnfx1.github.io/tr.html](https://tnfx1.github.io/tr.html#block)
+Türkçe tanıtım sayfası: [tnfx1.github.io/tr.html](https://tnfx1.github.io/tr.html#block)
 
-PrivaBlock, Firefox ve Chromium tabanlı tarayıcılarda (Chrome, Brave, Edge, Helium…) reklamları ve
+PrivaBlock, Firefox ve Chromium tabanlı tarayıcılarda (Chrome, Brave, Edge, Opera, Helium…) reklamları ve
 izleyicileri engeller. Hesap, sunucu ve analitik yoktur; ayarlar ve istatistikler tarayıcınızda kalır.
 
-- uBlock, EasyList, EasyPrivacy, HaGeZi ve AdGuard listeleri; Hafif, Dengeli ve Sıkı profiller
-- Tarayıcı Türkçeyse AdGuard Türkçe listesi ve Türk sitelerindeki KVKK/çerez uyarılarını gizleyen PrivaBlock – Türkiye
-  listesi kendiliğinden açık; PrivaBlock'un kendi *Düzeltmeler* listesi
-  diğer listelerin bozduğu ya da kaçırdığı siteleri onarır (Kanal D ve atv canlı yayın, film ve dizi siteleri)
-- Sayfadaki boş reklam kutularını gizleme (YouTube dahil), listelerdeki gelişmiş (procedural) kurallar
-- Reklam engelleyici uyarılarını, açılır pencereleri ve çerez bildirimlerini sayfanın içinde etkisiz
-  bırakan scriptlet kuralları (`+js()`); video oynatıcılardaki reklam isteklerine "reklam yok" diyen `google-ima`
-- Firefox'ta varsayılan listeler eklentinin içinde gelir: yeni kurulumda ilk sayfadan, internet olmasa bile engeller
-- Link temizleme: `utm_*`, `fbclid`, YouTube'un `si`, Instagram'ın `igsh` gibi izleme parametreleri sayfa
-  açılmadan silinir; bir linke sağ tıklayıp *Temiz linki kopyala* ile temiz halini kopyalayabilirsiniz.
-  Firefox'ta e-posta tıklama izleyicileri gibi yönlendirme linkleri doğrudan gerçek adrese gider
-- Öğe seçici: sayfada istediğiniz yere tıklayıp gizleyin (açılır pencere veya <kbd>Alt+Shift+H</kbd>)
-- Ayarları, listeleri ve filtreleri dosyaya yedekleme ve geri yükleme
-- Kendi kurallarınız ve URL ile eklenen özel listeler
-- Sade dilde gizlilik raporu: açılır pencere, bu sayfada izleyicileri engellenen şirketleri sayar
-  ("6 şirket: Google, Meta, Yandex +3"); *Ayarlar > Rapor* son 7 günde en çok kimin, hangi sitelerde
-  denediğini gösterir. Tarayıcınızda kalır, kapatılabilir
-- Engellenen istek sayısı araç çubuğu simgesinde ve açılır pencerede; her engellenen istek için bir diken
-- Açılır penceredeki anahtarla site bazında kapatma
-- Firefox'ta isteğe bağlı parmak izi koruması (varsayılan olarak kapalı)
-- Neyin engellendiğini gösteren kayıt defteri
-- Türkçe ve İngilizce arayüz, sisteme uyan açık/koyu tema
+**Kurulum:** Firefox için [Firefox Eklentileri](https://addons.mozilla.org/firefox/addon/privablock/),
+Chrome, Brave, Edge ve diğerleri için [Chrome Web Store](https://chromewebstore.google.com/detail/privablock/bphhhdflmnbnjefjdhmicpcbgigiolhf).
 
-Firefox (masaüstü ve Android) için: [addons.mozilla.org](https://addons.mozilla.org/firefox/addon/privablock/). Chromium tabanlı
-tarayıcılar için yukarıdaki [Install](#install) tablosuna bakın.
+**Engeller**
+- Reklam ve izleyicileri; uBlock, EasyList, EasyPrivacy, HaGeZi ve AdGuard listeleriyle. Hafif, Dengeli ve Sıkı profiller
+- Tarayıcı Türkçeyse AdGuard Türkçe ve Türk sitelerindeki KVKK/çerez uyarılarını gizleyen PrivaBlock – Türkiye
+  listesi kendiliğinden açık; kendi *Düzeltmeler* listesi diğer listelerin bozduğu siteleri onarır
+- Boş reklam kutularını ve YouTube reklam alanlarını, sayfada boşluk bırakmadan
+- "Reklam engelleyiciyi kapat" uyarılarını, açılır reklam sekmelerini ve video oynatıcı reklamlarını
+- Listelerin tamamen engellediği sitelerde, *Geri dön* ve *Yine de aç* seçenekli bir uyarı sayfası gösterir
+- Sitenin kendi alt alanına gizlenmiş izleyicileri (Firefox)
+
+**Gizliliğinizi korur**
+- Çerez pencerelerinde sizin yerinize "Tümünü reddet"e basar (bilinen çerez araçlarında; kapatılabilir)
+- Sitelere "verimi satma ve paylaşma" sinyali (Global Privacy Control) gönderir
+- Linklerden `utm_*`, `fbclid`, `si`, `igsh` gibi izleme parametrelerini siler; sağ tık → *Temiz linki kopyala*
+- Sade dilde gizlilik raporu: bu sayfada hangi şirketlerin engellendiği, son 7 günde kimin en çok denediği
+- Firefox'ta isteğe bağlı parmak izi koruması
+
+**Kontrol sizde**
+- "Bu sitede bir şey mi bozuk?" düğmesi: korumayı o sitede kapatıp sayfayı yeniler, düzeldiyse öyle bırakırsınız
+- Site bazında JavaScript, yazı tipi, video ve ses engelleme anahtarları
+- Öğe seçici (<kbd>Alt+Shift+H</kbd>) ve "Bir öğeyi hemen sil"
+- Kendi kurallarınız, adresle eklenen listeler, ayarları dosyaya yedekleme
+- Engellenen istek sayısı, indirilmeyen veri tahmini ve neyin engellendiğini gösteren kayıt defteri
+
+Türkçe ve İngilizce arayüz, sisteme uyan açık/koyu tema.
 
 ## License
 
