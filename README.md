@@ -8,10 +8,11 @@
 
 [![Build](https://github.com/TNFX1/PrivaBlock/actions/workflows/build.yml/badge.svg)](https://github.com/TNFX1/PrivaBlock/actions/workflows/build.yml)
 [![License](https://img.shields.io/badge/license-MPL--2.0-2f5bea)](LICENSE)
+[![Website](https://img.shields.io/badge/website-tnfx1.github.io-2f5bea)](https://tnfx1.github.io/#block)
 
 [Install](#install) · [How it works](#how-it-works) · [Privacy](#privacy) · [Build](#build) · [Türkçe](#türkçe)
 
-Part of the PrivaApps family with [PrivaVault](https://github.com/TNFX1/PrivaVault) and [PrivaClean](https://github.com/TNFX1/PrivaClean).
+Part of the [PrivaApps](https://tnfx1.github.io) family with [PrivaVault](https://github.com/TNFX1/PrivaVault) and [PrivaClean](https://github.com/TNFX1/PrivaClean).
 
 <img src="docs/images/popup.png" width="49%" alt="The PrivaBlock popup on a news page in the light theme: 46 requests blocked, a row of white quills, today's total, Logger and Settings"> <img src="docs/images/popup-dark.png" width="49%" alt="The same popup in the dark theme">
 
@@ -135,6 +136,8 @@ src/_locales/   en, tr
 ```
 
 ## Türkçe
+
+Türkçe tanıtım ve indirme sayfası: [tnfx1.github.io/tr.html](https://tnfx1.github.io/tr.html#block)
 
 PrivaBlock, Firefox ve Chromium tabanlı tarayıcılarda (Chrome, Brave, Edge, Helium…) reklamları ve
 izleyicileri engeller. Hesap, sunucu ve analitik yoktur; ayarlar ve istatistikler tarayıcınızda kalır.
