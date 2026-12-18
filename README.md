@@ -44,6 +44,8 @@ as a zip, for loading by hand (`chrome://extensions` → *Developer mode* → *L
 - **Whole sites the lists block**: you get a PrivaBlock page saying so, with *Go back* and *Open it anyway*.
 - **Trackers hidden under a site's own name** (`metrics.site.com` that is really a tracker; Firefox).
 
+<img src="docs/images/blocked-site.png" width="49%" alt="The page shown instead of a site a filter list blocks whole: a hedgehog with a blue stop badge, the address, what you can do, and Go back and Open it anyway buttons"> <img src="docs/images/blocked-site-dark.png" width="49%" alt="The same page in the dark theme">
+
 ### Protects your privacy
 - **Rejects cookie banners**: where a site uses a known consent tool (OneTrust, Cookiebot, Didomi,
   Usercentrics, Quantcast and others), PrivaBlock presses its *Reject all* for you. Can be turned off.
@@ -63,6 +65,8 @@ as a zip, for loading by hand (`chrome://extensions` → *Developer mode* → *L
   last 7 days. It stays in your browser.
 - **Optional fingerprinting protection** (off by default): Firefox's own *resist fingerprinting*; on Chromium,
   canvas and audio read-backs get a faint change that differs on every site.
+
+<img src="docs/images/fake-site.png" width="49%" alt="The fake-site warning for garantibbva-giris.com: a hedgehog with a red exclamation badge, This may be a fake site, the address, what you can do, and a Go back button"> <img src="docs/images/fake-site-dark.png" width="49%" alt="The same warning in the dark theme">
 
 ### Puts you in control
 - **Something broken on this site?** One button turns protection off there and reloads; then keep it off,
@@ -199,6 +203,8 @@ Chrome, Brave, Edge ve diğerleri için [Chrome Web Store](https://chromewebstor
 - Şifresiz (https olmayan) sayfada parola yazarken uyarır; sahte olduğundan şüphelenilen siteden program indirmeden önce sorar
 - Sade dilde gizlilik raporu: bu sayfada hangi şirketlerin engellendiği ve A'dan F'ye izleme notu (şirket sayısı ve istek sayısına göre), son 7 günde kimin en çok denediği
 - İsteğe bağlı parmak izi koruması (Firefox'un kendi koruması; Chrome'da tuval ve ses okumalarına her sitede farklı küçük değişiklik)
+
+<img src="docs/images/sahte-site.png" width="49%" alt="garantibbva-giris.com için sahte site uyarısı: kırmızı ünlem rozetli kirpi, Bu site sahte olabilir başlığı, adres, yapabilecekleriniz ve Geri dön düğmesi"> <img src="docs/images/sahte-site-koyu.png" width="49%" alt="Aynı uyarı koyu temada">
 
 **Kontrol sizde**
 - "Bu sitede bir şey mi bozuk?" düğmesi: korumayı o sitede kapatıp sayfayı yeniler, düzeldiyse öyle bırakırsınız
