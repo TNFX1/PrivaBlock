@@ -8,6 +8,8 @@ import { normalizeHost, domainMatches, siteOf } from "../core/psl.js";
 import { companyOf, addHit, summary, pageCompanies } from "../core/report.js";
 import { loadSettings, migrate, fetchList, siteForUrl, pickerFilter, withFilter, backupValues, today, SITE_SWITCHES, switchOn, withSwitch } from "../core/runtime.js";
 import { hostMatches } from "../core/scriptlets.js";
+import { AMP_RULES } from "../core/amp.js";
+import { lookalikeOf } from "../core/lookalike.js";
 
 const dnr = chrome.declarativeNetRequest;
 const REFRESH_AFTER_MS = 24 * 60 * 60 * 1000;
@@ -50,6 +52,7 @@ async function applyDynamicRules(settings, force = false) {
   const rules = settings.disabledSites.map((site, i) => siteDisabledRule(i + 1, site));
   rules.push(...siteSwitchRules(settings.siteSwitches).map((r) => ({ id: 0, ...r }))); // ids are set below
   rules.push({ id: 0, ...GPC_RULE });
+  rules.push(...AMP_RULES.map((r) => ({ id: 0, ...r })));
   const lists = {};
   const sources = [{ id: "user", text: settings.myFilters }];
   for (const list of Object.values(settings.customLists)) {
@@ -139,6 +142,9 @@ async function applyScriptlets(settings) {
     id: `sl-${id}-${i}`, js: [`scriptlets/${id}-${i}.js`], matches,
     ...(excludeMatches.length ? { excludeMatches } : {}), runAt: "document_start", allFrames: true, persistAcrossSessions: true,
   })));
+  // opt-in fingerprint protection: a page-world script that shakes canvas and audio read-backs
+  if (settings.fingerprint) scripts.push({ id: "sl-fingerprint", js: ["content/fingerprint.js"], matches: ["<all_urls>"], world: "MAIN",
+    ...(excludeMatches.length ? { excludeMatches } : {}), runAt: "document_start", allFrames: true, persistAcrossSessions: true });
   try {
     const old = (await chrome.scripting.getRegisteredContentScripts()).filter((c) => c.id.startsWith("sl-"));
     if (old.length) await chrome.scripting.unregisterContentScripts({ ids: old.map((c) => c.id) });
@@ -296,6 +302,16 @@ chrome.webRequest.onBeforeRequest.addListener((d) => {
     const { engine, disabledSites } = await cosmeticEngine();
     const host = hostOf(d.url);
     if (!host || disabledSites.some((s) => domainMatches(host, s))) return;
+    // Fake-site warning (no blocking webRequest here: the tab is sent to the warning page as the visit starts)
+    const { lookalikeWarn, protectedSites } = await loadSettings(chrome.storage.local);
+    const brand = lookalikeWarn && lookalikeOf(host, protectedSites);
+    if (brand) {
+      const { lookalikeOk = [] } = await chrome.storage.session.get("lookalikeOk");
+      if (!lookalikeOk.includes(host)) {
+        chrome.tabs.update(d.tabId, { url: chrome.runtime.getURL(`ui/blocked.html?fake=${brand}#${encodeURIComponent(d.url)}`) }).catch(() => {});
+        return;
+      }
+    }
     const to = engine.skipUrl({ url: d.url, pageHost: hostOf(d.initiator || "") || host });
     if (to) chrome.tabs.update(d.tabId, { url: to }).catch(() => {});
   })();
@@ -443,7 +459,7 @@ const handlers = {
     await clearWeek();
     return { ok: true };
   },
-  getCapabilities: () => ({ browser: "chromium", fingerprint: false, dailyStats: false, fullLogger: false, benchmark: false, bundledLists: true }),
+  getCapabilities: () => ({ browser: "chromium", fingerprint: true, dailyStats: false, fullLogger: false, benchmark: false, bundledLists: true }),
 
   // tabId: the popup asks about the active tab; the smoke test names one.
   async getStats({ tabId } = {}) {
@@ -507,6 +523,9 @@ const handlers = {
   saveMyFilters: ({ text }) => updateSetting({ myFilters: String(text || "") }),
   setShowBadge: ({ enabled }) => updateSetting({ showBadge: !!enabled }),
   setCookieReject: ({ enabled }) => updateSetting({ cookieReject: !!enabled }),
+  setLookalikeWarn: ({ enabled }) => updateSetting({ lookalikeWarn: !!enabled }),
+  setProtectedSites: ({ sites }) => updateSetting({ protectedSites: (Array.isArray(sites) ? sites : []).map(normalizeHost).filter(Boolean).slice(0, 200) }),
+  setFingerprint: ({ enabled }) => updateSetting({ fingerprint: !!enabled }),
   async setSiteEnabled({ site, enabled, tabId }) {
     site = normalizeHost(site);
     if (!site) return { ok: false };
@@ -550,7 +569,9 @@ const handlers = {
     return {
       enabled: true, selectors: engine.cosmeticFor(h), procedural: engine.proceduralFor(h), scriptlets: engine.scriptletsFor(h),
       generic: engine.genericHighFor(h), genericOff: engine.hidingOff(h).generic,
-      consent: (await loadSettings(chrome.storage.local)).cookieReject,
+      ...(({ cookieReject, lookalikeWarn, protectedSites }) => ({
+        consent: cookieReject, guard: lookalikeWarn, fake: lookalikeWarn ? lookalikeOf(h, protectedSites) : "",
+      }))(await loadSettings(chrome.storage.local)),
     };
   },
   // The page's classes and ids → generic selectors that start with one of them.
@@ -574,6 +595,8 @@ const handlers = {
     } catch {
       return { ok: false };
     }
+    const { lookalikeOk = [] } = await chrome.storage.session.get("lookalikeOk");
+    if (!lookalikeOk.includes(host)) await chrome.storage.session.set({ lookalikeOk: [...lookalikeOk, host] });
     const session = await dnr.getSessionRules();
     if (!session.some((r) => r.condition.requestDomains?.includes(host) && r.action.type === "allow")) {
       const id = Math.max(0, ...session.map((r) => r.id)) + 1;
@@ -595,7 +618,6 @@ const handlers = {
   async importSettings({ data }) {
     const values = backupValues(data);
     if (!values) return { ok: false };
-    delete values.fingerprint; // Firefox only
     await updateSetting(values);
     return { ok: true };
   },

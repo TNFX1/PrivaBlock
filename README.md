@@ -51,9 +51,18 @@ as a zip, for loading by hand (`chrome://extensions` → *Developer mode* → *L
 - **Clean links**: `utm_*`, `fbclid`, YouTube's `si`, Instagram's `igsh` and other tracking parameters are removed
   before a page loads; right-click a link for *Copy clean link*. Redirect links (mail click trackers, affiliate
   hops) go straight to the real address.
+- **Warns about fake sites**: an address made to pass for a bank, a state service or a big shop
+  (`paypa1.com`, look-alike letters from other alphabets, `garantibbva-giris.com`, `paypal.com.secure-login.xyz`)
+  is stopped before it opens. Add your own bank or work sign-in under *My protected sites* to guard them too.
+  On a page without https, a password field gets a warning; a program downloaded from a suspected fake site asks first.
+  Can be turned off.
+- **AMP links open the real page**: Google's AMP copies (`google.com/amp/…`, `cdn.ampproject.org`) and AMP versions
+  on a publisher's own site go to the normal article, so Google doesn't see what you read.
 - **Privacy report in plain words**: the popup names the companies blocked on the page ("6 companies: Google,
-  Meta, Yandex +3"); *Settings > Report* shows the last 7 days. It stays in your browser.
-- **Optional fingerprinting protection** on Firefox (off by default).
+  Meta, Yandex +3") with a tracking grade from A to F, from how many companies tried and how many requests they made; *Settings > Report* shows the
+  last 7 days. It stays in your browser.
+- **Optional fingerprinting protection** (off by default): Firefox's own *resist fingerprinting*; on Chromium,
+  canvas and audio read-backs get a faint change that differs on every site.
 
 ### Puts you in control
 - **Something broken on this site?** One button turns protection off there and reloads; then keep it off,
@@ -92,7 +101,7 @@ PrivaBlock works differently in the two browser families, because they give exte
 | Your filters & custom lists | Unlimited | Up to the browser's 30,000-rule limit (you're told when it's reached) |
 | Logger | Every request, allowed or blocked, with the matching filter | Blocked requests and the list that blocked them (Chromium doesn't report the address) |
 | Blocked count | Counted by PrivaBlock as it blocks | Toolbar: the browser's own count. Popup: counted live from blocked-request events (`webRequest`, read-only), which also include requests blocked by other content blockers |
-| Fingerprinting protection | Optional: turns on Firefox's own *resist fingerprinting* (off by default) | — |
+| Fingerprinting protection | Optional: turns on Firefox's own *resist fingerprinting* (off by default) | Optional: canvas and audio read-backs get a per-site change (off by default) |
 
 <details>
 <summary>Supported filter syntax</summary>
@@ -185,8 +194,11 @@ Chrome, Brave, Edge ve diğerleri için [Chrome Web Store](https://chromewebstor
 - Çerez pencerelerinde sizin yerinize "Tümünü reddet"e basar (bilinen çerez araçlarında; kapatılabilir)
 - Sitelere "verimi satma ve paylaşma" sinyali (Global Privacy Control) gönderir
 - Linklerden `utm_*`, `fbclid`, `si`, `igsh` gibi izleme parametrelerini siler; sağ tık → *Temiz linki kopyala*
-- Sade dilde gizlilik raporu: bu sayfada hangi şirketlerin engellendiği, son 7 günde kimin en çok denediği
-- Firefox'ta isteğe bağlı parmak izi koruması
+- AMP linklerini (Google'ın haber kopyaları) sitenin kendi sayfasına yönlendirir, Google ne okuduğunuzu görmez
+- Bankaya, e-Devlet'e ya da büyük mağazalara benzetilmiş sahte adresleri (`paypa1.com`, `garantibbva-giris.com`) açılmadan durdurur; *Korunan sitelerim*'e kendi bankanızı ekleyebilirsiniz
+- Şifresiz (https olmayan) sayfada parola yazarken uyarır; sahte olduğundan şüphelenilen siteden program indirmeden önce sorar
+- Sade dilde gizlilik raporu: bu sayfada hangi şirketlerin engellendiği ve A'dan F'ye izleme notu (şirket sayısı ve istek sayısına göre), son 7 günde kimin en çok denediği
+- İsteğe bağlı parmak izi koruması (Firefox'un kendi koruması; Chrome'da tuval ve ses okumalarına her sitede farklı küçük değişiklik)
 
 **Kontrol sizde**
 - "Bu sitede bir şey mi bozuk?" düğmesi: korumayı o sitede kapatıp sayfayı yeniler, düzeldiyse öyle bırakırsınız

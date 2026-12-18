@@ -12,7 +12,7 @@ export function today() {
 }
 
 export async function loadSettings(storage) {
-  const s = await storage.get(["profile", "listOverrides", "customLists", "myFilters", "fingerprint", "disabledSites", "showBadge", "reportEnabled", "siteSwitches", "cookieReject"]);
+  const s = await storage.get(["profile", "listOverrides", "customLists", "myFilters", "fingerprint", "disabledSites", "showBadge", "reportEnabled", "siteSwitches", "cookieReject", "lookalikeWarn", "protectedSites"]);
   return {
     profile: PROFILES[s.profile] ? s.profile : DEFAULT_PROFILE,
     listOverrides: s.listOverrides || {},
@@ -24,6 +24,8 @@ export async function loadSettings(storage) {
     reportEnabled: s.reportEnabled !== false,
     siteSwitches: cleanSwitches(s.siteSwitches) || {},
     cookieReject: s.cookieReject !== false,
+    lookalikeWarn: s.lookalikeWarn !== false,
+    protectedSites: (s.protectedSites || []).map(normalizeHost).filter(Boolean),
   };
 }
 
@@ -115,7 +117,7 @@ export function withFilter(myFilters, filter) {
   return `${String(myFilters || "").replace(/\s+$/, "")}${myFilters?.trim() ? "\n" : ""}${filter}`;
 }
 
-export const BACKUP_KEYS = ["profile", "listOverrides", "customLists", "myFilters", "disabledSites", "showBadge", "fingerprint", "reportEnabled", "siteSwitches", "cookieReject"];
+export const BACKUP_KEYS = ["profile", "listOverrides", "customLists", "myFilters", "disabledSites", "showBadge", "fingerprint", "reportEnabled", "siteSwitches", "cookieReject", "lookalikeWarn", "protectedSites"];
 
 /** A backup file's content for the current settings. */
 export function backupOf(settings) {
@@ -149,6 +151,8 @@ export function backupValues(data) {
   if (typeof data.fingerprint === "boolean") out.fingerprint = data.fingerprint;
   if (typeof data.reportEnabled === "boolean") out.reportEnabled = data.reportEnabled;
   if (typeof data.cookieReject === "boolean") out.cookieReject = data.cookieReject;
+  if (typeof data.lookalikeWarn === "boolean") out.lookalikeWarn = data.lookalikeWarn;
+  if (Array.isArray(data.protectedSites)) out.protectedSites = [...new Set(data.protectedSites.map(normalizeHost).filter((h) => /^[a-z0-9.-]+\.[a-z0-9-]+$/.test(h)))].slice(0, 200);
   const switches = cleanSwitches(data.siteSwitches);
   if (switches) out.siteSwitches = switches;
   return out;

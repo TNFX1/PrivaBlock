@@ -50,6 +50,8 @@ const server = createServer((req, res) => {
   if (req.url === "/") gpcSeen = req.headers["sec-gpc"] ?? "";
   if (req.url === "/ima3.js") return res.writeHead(200, { "content-type": "text/javascript" }).end("window.realIma = true;");
   if (req.url === "/pixel.png") return res.writeHead(200, { "content-type": "image/png" }).end(PIXEL);
+  if (req.url === "/login") return res.writeHead(200, { "content-type": "text/html" }).end('<!doctype html><title>login</title><input type="password">');
+  if (req.url === "/amp") return res.writeHead(200, { "content-type": "text/html" }).end('<!doctype html><html amp><link rel="canonical" href="/empty?canon=1"><title>amp</title>amp copy</html>');
   if (req.url === "/frame") return res.writeHead(200, { "content-type": "text/html" }).end('<!doctype html><script src="https://www.google-analytics.com/analytics.js"></script>');
   if (req.url === "/empty") return res.writeHead(200, { "content-type": "text/html" }).end("<!doctype html><title>e</title>nothing to block");
   res.writeHead(200, { "content-type": "text/html" }).end(PAGE);
@@ -63,6 +65,7 @@ await writeFile(`${profile}/user.js`, [
   `user_pref("extensions.webextensions.uuids", ${JSON.stringify(JSON.stringify({ "@privablock": UUID }))});`,
   `user_pref("ui.systemUsesDarkTheme", ${dark ? 1 : 0});`,
   `user_pref("browser.shell.checkDefaultBrowser", false);`,
+  `user_pref("network.dns.localDomains", "pb-http.example");`,
   `user_pref("datareporting.policy.dataSubmissionEnabled", false);`,
 ].join("\n"));
 const ff = spawn("firefox", ["--headless", "--no-remote", "--profile", profile, `--remote-debugging-port=${PORT}`], { stdio: "ignore", env: { ...process.env, MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: "1" } });
@@ -195,6 +198,19 @@ try {
   check("strict blocking: the visit shows the blocked page, Open it anyway goes on", strictPage === JSON.stringify({ page: "/ui/blocked.html", url: strictUrl }) && after.startsWith("https://strict-test.example/"), JSON.stringify({ strictPage, after }));
   await go(pageUrl);
 
+  // Fake-site warning: a lookalike of a known brand lands on the warning page before it loads.
+  await go("https://paypa1.com/login").catch(() => {});
+  await sleep(800);
+  const fakePage = (await evaluate("JSON.stringify({ page: location.pathname + location.search, heading: document.getElementById('heading')?.textContent })")).value;
+  // A password field on a page without https gets a note while it has focus.
+  await go(`http://pb-http.example:${new URL(pageUrl).port}/login`);
+  await evaluate("document.querySelector('input[type=password]').focus()");
+  await sleep(400);
+  const httpNote = (await evaluate("!!document.querySelector('privablock-note')")).value;
+  check("http password note: shown on a plain-http site", httpNote === true, String(httpNote));
+  check("fake-site warning: a paypal lookalike shows the warning", /^\{"page":"\/ui\/blocked\.html\?fake=paypal","heading":"[^"]+"/.test(fakePage || "") && !/blockedHeading/.test(fakePage), fakePage);
+  await go(pageUrl);
+
   // CNAME uncloaking needs the dns API: an alias resolves to its canonical name.
   const canonical = (await evaluate(`browser.dns.resolve("www.github.com", ["canonical_name"]).then((r) => r.canonicalName || "").catch((e) => "error: " + e.message)`, ctl)).value;
   check("CNAME uncloaking: the dns API gives canonical names", canonical === "github.com", canonical);
@@ -264,6 +280,13 @@ try {
   await go(`${pageUrl}empty?pbtrack=1&keep=2`);
   const search = (await evaluate("location.search")).value;
   check("$removeparam: the page loads without the tracking parameter", search === "?keep=2", search);
+  await go("https://www.google.com/amp/s/amp-test.example/news/1?x=1").catch(() => {});
+  await sleep(800);
+  const ampTo = (await bidi("browsingContext.getTree", { root: context })).contexts[0].url;
+  await go(`${pageUrl}amp`);
+  await sleep(1000);
+  const canon = (await evaluate("location.pathname + location.search")).value;
+  check("AMP: Google's copy and an AMP page lead to the normal page", ampTo === "https://amp-test.example/news/1?x=1" && canon === "/empty?canon=1", JSON.stringify({ ampTo, canon }));
   await go(`${pageUrl}goto?to=${encodeURIComponent(btoa(`${pageUrl}empty?landed=1`))}`);
   const landed = (await evaluate("location.pathname + location.search")).value;
   check("$urlskip: a redirect link goes straight to its destination", landed === "/empty?landed=1", landed);

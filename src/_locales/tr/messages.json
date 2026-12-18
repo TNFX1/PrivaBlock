@@ -489,7 +489,7 @@
   "message": "PrivaBlock bu siteyi engelledi"
  },
  "blockedText": {
-  "message": "Kullandığınız bir filtre listesi bu sitenin tamamını engelliyor. Genelde reklam sunan ya da ziyaretçileri izleyen siteler engellenir."
+  "message": "Kullandığın bir filtre listesi bu sitenin tamamını engelliyor. Reklam sunan ya da ziyaretçilerini izleyen siteler genelde bu şekilde engellenir."
  },
  "blockedBack": {
   "message": "Geri dön"
@@ -526,5 +526,68 @@
  },
  "popupSavedShort": {
   "message": "≈ $1"
+ },
+ "popupGradeTitle": {
+  "message": "İzleme notu $1 (A en iyisi): bu sayfada kaç izleyici şirketin yüklenmeye çalıştığına ve kaç istek yaptıklarına göre; hepsi engellendi"
+ },
+ "fingerprintHintChromium": {
+  "message": "Bir sayfanın tuvalden ya da ses arabelleğinden geri okuduğu değer her sitede farklı, gözle görülmeyen küçük bir değişiklikle gelir; tarayıcın her yerde aynı parmak izini bırakmaz. Birkaç çizim ya da ses sitesi tuhaflaşabilir; onlarda kapat."
+ },
+ "lookalikeTitle": {
+  "message": "Sahte sitelere karşı uyar"
+ },
+ "lookalikeHint": {
+  "message": "Bir bankaya, devlet hizmetine ya da büyük bir mağazaya benzetilmiş adres (paypa1.com, garantibbva-giris.com) açılmadan durdurulur"
+ },
+ "fakeHeading": {
+  "message": "Bu site sahte olabilir"
+ },
+ "fakeText": {
+  "message": "Bu adres $1 gibi görünüyor ama ona ait değil. Bu tür siteler gerçek sitenin görünüşünü taklit edip parola ve kart bilgisi çalar."
+ },
+ "popupGradeWhy": {
+  "message": "Not $1: $2 izleyici şirket $3 istek yaptı, hepsi engellendi. Şirket ve istek arttıkça not düşer."
+ },
+ "blockedWhat": {
+  "message": "Ne yapabilirsin?"
+ },
+ "blockedTip1": {
+  "message": "Buraya açmak istemediğin bir linkten ya da reklamdan geldiysen geri dön."
+ },
+ "blockedTip2": {
+  "message": "Bu siteye gerçekten ihtiyacın varsa yine de açabilirsin; tarayıcı kapanana kadar açık kalır."
+ },
+ "fakeTip1": {
+  "message": "Burada giriş yapma, ödeme yapma, bir şey indirme."
+ },
+ "fakeTip2": {
+  "message": "$1 sitesine girmek için adresi kendin yaz ya da uygulamasını kullan."
+ },
+ "fakeTip3": {
+  "message": "Parolanı ya da kart bilgini girdiysen parolanı hemen değiştir ve bankanı ara."
+ },
+ "fakeWhy": {
+  "message": "Neden bu uyarıyı görüyorum?"
+ },
+ "fakeWhyText": {
+  "message": "Adres gerçeğinden bir harf değişikliğiyle, başka bir alfabeden gelen bir harfle ya da ada eklenmiş bir kelimeyle ayrılıyor. PrivaBlock adresleri bilgisayarında kontrol eder, hiçbir yere bir şey göndermez."
+ },
+ "fakeProceed": {
+  "message": "Riski anlıyorum, yine de aç"
+ },
+ "protectedTitle": {
+  "message": "Korunan sitelerim"
+ },
+ "protectedHint": {
+  "message": "Bankanı ya da iş yerinin giriş sayfasını ekle, her satıra bir adres: bunlara benzeyen adresler de uyarı alır"
+ },
+ "protectedSaved": {
+  "message": "Korunan siteler kaydedildi"
+ },
+ "httpPassword": {
+  "message": "Bu sayfa şifreli değil (https yok). Buraya yazdığın parola yolda okunabilir. Başka bir yerde kullandığın parolayı burada kullanma."
+ },
+ "fakeDownload": {
+  "message": "PrivaBlock: $1 sahte bir site olabilir. Bu tür sitelerden gelen dosyalarda çoğu zaman zararlı yazılım olur.\n\nYine de indirilsin mi?"
  }
 }

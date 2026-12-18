@@ -489,7 +489,7 @@
   "message": "PrivaBlock blocked this site"
  },
  "blockedText": {
-  "message": "A filter list you use blocks this whole site, usually because it serves ads or tracks visitors."
+  "message": "A filter list you use blocks this whole site. Sites that serve ads or track visitors are usually blocked this way."
  },
  "blockedBack": {
   "message": "Go back"
@@ -526,5 +526,68 @@
  },
  "popupSavedShort": {
   "message": "≈ $1"
+ },
+ "popupGradeTitle": {
+  "message": "Tracking grade $1 (A is best), from how many tracking companies this page tried to load and how many requests they made, all blocked"
+ },
+ "fingerprintHintChromium": {
+  "message": "Pages that read back what a canvas or an audio buffer drew get a faint, invisible change, different on every site, so the same browser no longer looks the same everywhere. A few drawing or audio sites may act up; turn it off for them."
+ },
+ "lookalikeTitle": {
+  "message": "Warn about fake sites"
+ },
+ "lookalikeHint": {
+  "message": "An address made to look like a bank, a state service or a big shop (paypa1.com, garantibbva-giris.com) is stopped before it opens"
+ },
+ "fakeHeading": {
+  "message": "This may be a fake site"
+ },
+ "fakeText": {
+  "message": "This address looks like $1 but doesn’t belong to it. Sites like this copy a real site’s look to steal passwords and card details."
+ },
+ "popupGradeWhy": {
+  "message": "Grade $1: $2 tracking companies made $3 requests, all blocked. More companies and more requests mean a worse grade."
+ },
+ "blockedWhat": {
+  "message": "What you can do"
+ },
+ "blockedTip1": {
+  "message": "Go back if you reached this from a link or an ad you didn’t mean to open."
+ },
+ "blockedTip2": {
+  "message": "If you need this site, open it anyway: it stays open until the browser closes."
+ },
+ "fakeTip1": {
+  "message": "Don’t sign in, pay or download anything here."
+ },
+ "fakeTip2": {
+  "message": "To reach $1, type its address yourself or use its app."
+ },
+ "fakeTip3": {
+  "message": "If you already entered a password or card details, change the password now and call your bank."
+ },
+ "fakeWhy": {
+  "message": "Why am I seeing this?"
+ },
+ "fakeWhyText": {
+  "message": "The address differs from the real one by a swapped letter, a letter from another alphabet, or an extra word added to the name. PrivaBlock checks addresses on your computer and sends nothing anywhere."
+ },
+ "fakeProceed": {
+  "message": "I understand the risk, open it"
+ },
+ "protectedTitle": {
+  "message": "My protected sites"
+ },
+ "protectedHint": {
+  "message": "Add your bank or your work sign-in page, one per line: lookalikes of these get the warning too"
+ },
+ "protectedSaved": {
+  "message": "Protected sites saved"
+ },
+ "httpPassword": {
+  "message": "This page isn’t encrypted (no https). A password typed here can be read on the way. Don’t use a password you use anywhere else."
+ },
+ "fakeDownload": {
+  "message": "PrivaBlock: $1 may be a fake site. Files from sites like this often contain malware.\n\nDownload it anyway?"
  }
 }

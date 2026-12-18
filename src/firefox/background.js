@@ -7,6 +7,8 @@ import { normalizeHost, sameSite, domainMatches, siteOf } from "../core/psl.js";
 import { companyOf, addHit, summary, pageCompanies } from "../core/report.js";
 import { loadSettings, migrate, today, fetchList, siteForUrl, listName, pickerFilter, withFilter, backupValues, SITE_SWITCHES, switchOn, withSwitch } from "../core/runtime.js";
 import { handoffCode, hostMatches, scriptletShards } from "../core/scriptlets.js";
+import { ampTarget } from "../core/amp.js";
+import { lookalikeOf } from "../core/lookalike.js";
 
 const REFRESH_AFTER_MS = 24 * 60 * 60 * 1000;
 const STATS_FLUSH_MS = 5000;
@@ -200,6 +202,9 @@ function onBeforeRequest(d) {
   // $removeparam: load the address without its tracking parameters (the cleaned one has none left).
   const clean = engine.cleanUrl({ url: d.url, pageHost, type });
   if (d.type === "main_frame") {
+    // Fake-site warning: an address passing itself off as a known brand goes to the warning page first.
+    const brand = state.settings.lookalikeWarn && !state.strictBypass.has(requestHost) && lookalikeOf(requestHost, state.settings.protectedSites);
+    if (brand) return { redirectUrl: `${browser.runtime.getURL("ui/blocked.html")}?fake=${brand}#${encodeURIComponent(d.url)}` };
     // Strict blocking: a visit to a site a list blocks whole goes to the "blocked" page, which can let it through.
     if (!state.strictBypass.has(requestHost)) {
       const hit = engine.match({ url: d.url, requestHost, pageHost: requestHost, type: "document" });
@@ -208,6 +213,9 @@ function onBeforeRequest(d) {
         return { redirectUrl: `${browser.runtime.getURL("ui/blocked.html")}#${encodeURIComponent(d.url)}` };
       }
     }
+    // AMP: the publisher's own page instead of Google's copy.
+    const amp = ampTarget(d.url);
+    if (amp) return { redirectUrl: amp };
     // $urlskip: go straight to the real destination of a tracking redirect link.
     const skip = engine.skipUrl({ url: d.url, pageHost: hostOf(d.originUrl || "") || requestHost });
     if (skip) return { redirectUrl: skip };
@@ -581,6 +589,12 @@ const handlers = {
   },
   async setCookieReject({ enabled }) {
     await updateSetting({ cookieReject: !!enabled });
+  },
+  async setProtectedSites({ sites }) {
+    await updateSetting({ protectedSites: (Array.isArray(sites) ? sites : []).map(normalizeHost).filter(Boolean).slice(0, 200) });
+  },
+  async setLookalikeWarn({ enabled }) {
+    await updateSetting({ lookalikeWarn: !!enabled });
     return { ok: true };
   },
   async setShowBadge({ enabled }) {
@@ -621,7 +635,8 @@ const handlers = {
   getCosmetic: ({ host }) => {
     const h = normalizeHost(host);
     if (!h || siteDisabled(h)) return { enabled: false, selectors: [] };
-    return { enabled: true, selectors: engine.cosmeticFor(h), procedural: engine.proceduralFor(h), generic: engine.genericHighFor(h), genericOff: engine.hidingOff(h).generic, consent: state.settings.cookieReject };
+    return { enabled: true, selectors: engine.cosmeticFor(h), procedural: engine.proceduralFor(h), generic: engine.genericHighFor(h), genericOff: engine.hidingOff(h).generic, consent: state.settings.cookieReject, guard: state.settings.lookalikeWarn,
+      fake: state.settings.lookalikeWarn ? lookalikeOf(h, state.settings.protectedSites) : "" };
   },
   // The page's classes and ids → generic selectors that start with one of them.
   getGeneric: ({ host, tokens }) => {

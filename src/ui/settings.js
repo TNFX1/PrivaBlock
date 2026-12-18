@@ -1,6 +1,7 @@
 import { api, t, applyI18n, send, $, el, formatNumber, formatTime, switchControl } from "./common.js";
 import { LISTS, GROUPS, PROFILES, tooManyLists } from "../core/lists.js";
 import { backupOf } from "../core/runtime.js";
+import { trackingGrade } from "../core/grade.js";
 
 let caps = {};
 let settings = null;
@@ -133,6 +134,8 @@ async function refresh() {
   $("fingerprint").checked = settings.fingerprint;
   $("showBadge").checked = settings.showBadge;
   $("cookieReject").checked = settings.cookieReject;
+  $("lookalikeWarn").checked = settings.lookalikeWarn;
+  if (document.activeElement !== $("protectedSites")) $("protectedSites").value = settings.protectedSites.join("\n");
   await renderReport();
   if (caps.dailyStats) {
     const s = await send("getStats");
@@ -164,7 +167,7 @@ async function renderReport() {
     el("div", {}, el("span", { text: c.name }), el("small", { class: "muted", text: t(KINDS[c.kind] || "kindOther") })),
     el("b", { text: formatNumber(c.n) }))));
   $("reportSites").replaceChildren(...r.sites.map((s) => el("div", { class: "row" },
-    el("span", { text: s.site }),
+    el("div", {}, el("span", { class: "grade", "data-grade": trackingGrade(s.companies, s.n), "aria-hidden": "true", text: trackingGrade(s.companies, s.n) }), el("span", { text: s.site })),
     el("b", { text: s.companies === 1 ? t("reportSiteCompaniesOne") : t("reportSiteCompanies", formatNumber(s.companies)) }))));
 }
 
@@ -172,6 +175,8 @@ $("reportEnabled").addEventListener("change", (event) => change("setReportEnable
 $("clearReport").addEventListener("click", () => change("clearReport", {}, t("reportCleared")));
 $("showBadge").addEventListener("change", (event) => change("setShowBadge", { enabled: event.target.checked }));
 $("cookieReject").addEventListener("change", (event) => change("setCookieReject", { enabled: event.target.checked }));
+$("lookalikeWarn").addEventListener("change", (event) => change("setLookalikeWarn", { enabled: event.target.checked }));
+$("protectedSites").addEventListener("change", (event) => change("setProtectedSites", { sites: event.target.value.split(/[\s,]+/).filter(Boolean) }, t("protectedSaved")));
 $("exportSettings").addEventListener("click", () => {
   const blob = new Blob([`${JSON.stringify(backupOf(settings), null, 2)}\n`], { type: "application/json" });
   const link = el("a", { href: URL.createObjectURL(blob), download: `privablock-backup-${new Date().toISOString().slice(0, 10)}.json` });
@@ -203,6 +208,7 @@ $("benchmark").addEventListener("click", async () => {
   for (const node of document.querySelectorAll(".version")) node.textContent = t("settingsVersion", api.runtime.getManifest().version);
   caps = (await send("getCapabilities")) || {};
   $("privacySection").hidden = !caps.fingerprint;
+  if (caps.browser === "chromium") document.querySelector('[data-i18n="fingerprintHint"]').textContent = t("fingerprintHintChromium");
   $("benchmark").hidden = !caps.benchmark;
   $("listsHint").textContent = t(caps.bundledLists ? "listsHintBundled" : "listsHint");
   $("shortcutsHint").textContent = t(caps.browser === "firefox" ? "shortcutsHintFirefox" : "shortcutsHintChromium");

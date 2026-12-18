@@ -99,3 +99,8 @@ textarea { font-family: var(--mono); font-size: 12.5px; line-height: 1.55; resiz
 .pill.off { background: var(--sunken); color: var(--muted); }
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* tracking grade: a letter tile, calm for A–B, warmer as more companies try (F) */
+.grade { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 6px; font-weight: 700; font-size: 0.92em; color: #fff; background: #3c8d5c; }
+.grade[data-grade="C"], .grade[data-grade="D"] { background: #b7791f; }
+.grade[data-grade="E"], .grade[data-grade="F"] { background: #c2413a; }

@@ -605,3 +605,49 @@ test("CNAME uncloaking: first-party subdomains are checked under their canonical
   assert.equal(e.matchCname({ ...req, cname: "site.tracker.example" }).block, true);
   assert.equal(e.matchCname({ ...req, cname: "cdn.fine.example" }).block, false);
 });
+
+test("AMP: Google's copies lead to the publisher's own page", async () => {
+  const { ampTarget, AMP_RULES } = await import("../src/core/amp.js");
+  assert.equal(ampTarget("https://www.google.com/amp/s/www.example.com/news/1.amp?x=1"), "https://www.example.com/news/1.amp?x=1");
+  assert.equal(ampTarget("https://www.google.com.tr/amp/s/haber.example.com.tr/a"), "https://haber.example.com.tr/a");
+  assert.equal(ampTarget("https://www-example-com.cdn.ampproject.org/c/s/www.example.com/a/amp"), "https://www.example.com/a/amp");
+  assert.equal(ampTarget("https://www.google.com/search?q=amp"), undefined);
+  // the DNR copies (RE2 there, same syntax here) match the same addresses
+  assert.match("https://www.google.com/amp/s/x.example/y", new RegExp(AMP_RULES[0].condition.regexFilter));
+  assert.match("https://x-example.cdn.ampproject.org/c/s/x.example/y", new RegExp(AMP_RULES[1].condition.regexFilter));
+});
+
+test("tracking grade: companies and how many requests they made both count", async () => {
+  const { trackingGrade } = await import("../src/core/grade.js");
+  assert.equal(trackingGrade(0, 50), "");
+  assert.equal(trackingGrade(1, 3), "A"); // one company, a few requests
+  assert.equal(trackingGrade(1, 10), "B");
+  assert.equal(trackingGrade(3, 20), "C");
+  assert.equal(trackingGrade(1, 500), "D"); // one company, very busy
+  assert.equal(trackingGrade(5, 200), "E"); // more companies and busy: worse
+  assert.equal(trackingGrade(13, 100), "F");
+  assert.ok(trackingGrade(1, 100000) < "F"); // requests alone never reach F
+});
+
+test("fake-site warning: lookalikes of known brands, never the brands themselves", async () => {
+  const { lookalikeOf } = await import("../src/core/lookalike.js");
+  for (const [host, brand] of [["paypa1.com", "paypal"], ["xn--pple-43d.com", "apple"], ["arnazon.de", "amazon"], ["garantibbva-giris.com", "garantibbva"],
+    ["www.paypal.com.secure-login.xyz", "paypal"], ["g00gle.com.tr", "google"], ["xn--80ak6aa92e.com", "apple"], ["trendyoll.com", "trendyol"], ["hepsibruada.net", "hepsiburada"], ["e-devlet-giris.com", "edevlet"],
+    ["turkcell-hediye.com", "turkcell"], ["sahibindn.com", "sahibinden"], ["steamcommunlty.com", "steamcommunity"]])
+    assert.equal(lookalikeOf(host), brand, host);
+  for (const host of ["paypal.com", "www.google.com.tr", "google.de", "turkiye.gov.tr", "accounts.google.com", "example.com", "news.ycombinator.com",
+    "localhost", "127.0.0.1", "github.io", "tnfx1.github.io", "steamcommunity.com", "office.com", "goggles.com", "yeni-turkiye.org", "param-hesap.com", "outlook-travel.com",
+    "trendyol.com", "hepsiburada.com", "turkiye.gov.tr", "facebook.com", "youtube.com", "live.com", "xbox.com"])
+    assert.equal(lookalikeOf(host), "", host);
+});
+
+test("fake-site warning: the user's own protected sites are guarded too", async () => {
+  const { lookalikeOf } = await import("../src/core/lookalike.js");
+  const own = ["www.ornekbank.com.tr"];
+  assert.equal(lookalikeOf("ornekbamk.com", own), "ornekbank.com.tr"); // one typo in a long name
+  assert.equal(lookalikeOf("0rnekbank.com", own), "ornekbank.com.tr");
+  assert.equal(lookalikeOf("ornekbank-giris.net", own), "ornekbank.com.tr");
+  assert.equal(lookalikeOf("ornekbank.com.tr", own), "");
+  assert.equal(lookalikeOf("paypa1.com", own), "paypal"); // the built-in brands still count
+  assert.equal(lookalikeOf("0rnekbank.com"), ""); // only when the user asked for it
+});

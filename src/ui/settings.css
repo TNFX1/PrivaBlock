@@ -70,3 +70,5 @@ section h2, .group-title { margin-top: 14px; font-size: 14px; font-weight: 600; 
   main { padding: 20px 16px 80px; }
   .add-list { grid-template-columns: 1fr; }
 }
+.protected > div { width: 100%; }
+.protected textarea { display: block; width: 100%; box-sizing: border-box; margin-top: 10px; }

@@ -73,6 +73,17 @@
     inject("privablock-cosmetic", selectors);
     if (response.scriptlets?.length) handOff(response.scriptlets);
     if (response.consent) globalThis.privablockConsent?.();
+    if (response.guard) guard(response.fake);
+    // AMP page on the publisher's own site: go to the normal version it names as canonical.
+    if (window === window.top && response.amp !== false) {
+      const amp = () => {
+        const html = document.documentElement, link = document.querySelector('link[rel="canonical"]');
+        if (!(html.hasAttribute("amp") || html.hasAttribute("\u26a1")) || !link) return;
+        const to = new URL(link.href, location.href);
+        if (/^https?:$/.test(to.protocol) && to.href.split("#")[0] !== location.href.split("#")[0]) location.replace(to.href);
+      };
+      document.readyState === "loading" ? document.addEventListener("DOMContentLoaded", amp, { once: true }) : amp();
+    }
     if (response.procedural?.length) {
       globalThis.privablockProcedural?.(response.procedural, (count) => api.runtime.sendMessage({ type: "recordCosmetic", count }).catch(() => {}));
     }
@@ -128,5 +139,50 @@
       }
       if (pending.size) soon();
     }).observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ["id", "class"] });
+  }
+
+  // Safety notes (Settings > Protection > Warn about fake sites):
+  // a password typed on a page that isn't encrypted, and a program downloaded from a suspected fake site.
+  function guard(fake) {
+    const t = (key, ...subs) => api.i18n.getMessage(key, subs);
+    const local = /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|\[)|\.(local|lan|home|internal|test)$/.test(location.hostname);
+    if (location.protocol === "http:" && !local) {
+      let note;
+      addEventListener("focusin", (event) => {
+        const field = event.target;
+        if (!(field instanceof HTMLInputElement) || field.type !== "password") return;
+        note?.remove();
+        // in a closed shadow root, so page styles can't hide or restyle it
+        note = document.createElement("privablock-note");
+        const root = note.attachShadow({ mode: "closed" });
+        const box = document.createElement("div");
+        box.setAttribute("role", "alert");
+        box.textContent = t("httpPassword");
+        const style = document.createElement("style");
+        style.textContent = `div { position: fixed; z-index: 2147483647; max-width: 300px; box-sizing: border-box; padding: 9px 12px;
+          border-radius: 8px; background: #b8322f; color: #fff; font: 500 13px/1.45 system-ui, sans-serif; box-shadow: 0 6px 20px rgba(0,0,0,.25); }`;
+        root.append(style, box);
+        const at = field.getBoundingClientRect();
+        box.style.left = `${Math.max(8, Math.min(at.left, innerWidth - 308))}px`;
+        box.style.top = `${at.bottom + 8 + 60 > innerHeight ? Math.max(8, at.top - 68) : at.bottom + 8}px`;
+        document.documentElement.append(note);
+        field.addEventListener("blur", () => note?.remove(), { once: true });
+      }, true);
+    }
+    if (fake) {
+      // programs and installers: the files a fake site most wants you to run
+      const RISKY = /\.(exe|msi|scr|bat|cmd|ps1|vbs|js|jar|apk|xapk|dmg|pkg|deb|rpm|appimage|zip|rar|7z|iso)$/i;
+      addEventListener("click", (event) => {
+        const link = event.target instanceof Element && event.target.closest("a[href]");
+        if (!link) return;
+        let path;
+        try { path = new URL(link.href, location.href).pathname; } catch { return; }
+        if (!link.hasAttribute("download") && !RISKY.test(path)) return;
+        if (!confirm(t("fakeDownload", location.hostname))) {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+        }
+      }, true);
+    }
   }
 })();

@@ -1,4 +1,5 @@
 import { api, t, applyI18n, send, $, formatNumber } from "./common.js";
+import { trackingGrade } from "../core/grade.js";
 import { ROW, quillCount, quillShape } from "../core/quills.js";
 
 const SVG = "http://www.w3.org/2000/svg";
@@ -62,7 +63,16 @@ function drawCompanies(companies) {
   }
   const names = companies.slice(0, 3).map((c) => c.name).join(", ") + (companies.length > 3 ? ` +${companies.length - 3}` : "");
   $("companiesText").textContent = companies.length === 1 ? t("popupCompaniesOne", names) : t("popupCompanies", companies.length, names);
-  $("companyList").replaceChildren(...companies.map((c) => {
+  const requests = companies.reduce((sum, c) => sum + c.n, 0);
+  const grade = trackingGrade(companies.length, requests);
+  $("grade").textContent = grade;
+  $("grade").dataset.grade = grade;
+  $("companies").title = t("popupGradeTitle", grade);
+  // why this grade: the two numbers it comes from, above the list
+  const why = document.createElement("p");
+  why.className = "grade-why";
+  why.textContent = t("popupGradeWhy", grade, formatNumber(companies.length), formatNumber(requests));
+  $("companyList").replaceChildren(why, ...companies.map((c) => {
     const row = document.createElement("p");
     const name = document.createElement("span");
     name.className = "name";

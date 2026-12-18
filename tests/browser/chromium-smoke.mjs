@@ -45,6 +45,9 @@ const server = createServer((req, res) => {
   if (req.url === "/") gpcSeen = req.headers["sec-gpc"] ?? "";
   if (req.url === "/ima3.js") return res.writeHead(200, { "content-type": "text/javascript" }).end("window.realIma = true;");
   if (req.url === "/pixel.png") return res.writeHead(200, { "content-type": "image/png" }).end(PIXEL);
+  if (req.url === "/login") return res.writeHead(200, { "content-type": "text/html" }).end('<!doctype html><meta charset="utf-8"><title>Giriş</title><body style="font:16px system-ui;padding:40px"><h2>Giriş yap</h2><p><input placeholder="E-posta" style="width:280px;padding:8px"></p><p><input type="password" placeholder="Parola" style="width:280px;padding:8px"></p>');
+  if (req.url === "/dl") return res.writeHead(200, { "content-type": "text/html" }).end('<!doctype html><meta charset="utf-8"><title>dl</title><body style="font:16px system-ui;padding:40px"><a id="dl" href="/setup.exe">Uygulamayı indir</a>');
+  if (req.url === "/amp") return res.writeHead(200, { "content-type": "text/html" }).end('<!doctype html><html amp><link rel="canonical" href="/empty?canon=1"><title>amp</title>amp copy</html>');
   res.writeHead(200, { "content-type": "text/html" }).end(req.url === "/many" ? MANY : PAGE);
 });
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
@@ -54,6 +57,7 @@ const profile = await mkdtemp(`${tmpdir()}/pb-cr-`);
 const browser = spawn(browserBin, [
   "--headless=new", `--user-data-dir=${profile}`, `--remote-debugging-port=${PORT}`, "--no-first-run",
   "--no-default-browser-check", `--load-extension=${root}dist/chromium`, `--lang=${lang}`,
+  "--host-resolver-rules=MAP pb-http.example 127.0.0.1, MAP paypa1.com 127.0.0.1",
   ...(dark ? ["--force-dark-mode", "--blink-settings=preferredColorScheme=0"] : []), "about:blank",
 ], { stdio: "ignore", env: { ...process.env, LANGUAGE: lang } });
 
@@ -74,8 +78,10 @@ async function connect(wsUrl) {
   await new Promise((ok, bad) => { ws.onopen = ok; ws.onerror = bad; });
   let id = 1;
   const pending = new Map();
+  const listeners = new Map();
   ws.onmessage = (m) => {
     const msg = JSON.parse(m.data);
+    if (msg.method) listeners.get(msg.method)?.(msg.params);
     if (msg.id && pending.has(msg.id)) {
       const { ok, bad } = pending.get(msg.id);
       pending.delete(msg.id);
@@ -87,7 +93,7 @@ async function connect(wsUrl) {
     pending.set(n, { ok, bad });
     ws.send(JSON.stringify({ id: n, method, params }));
   });
-  return { call, close: () => ws.close() };
+  return { call, on: (method, fn) => listeners.set(method, fn), close: () => ws.close() };
 }
 
 try {
@@ -191,6 +197,28 @@ try {
     const consent = await evaluate("JSON.stringify({ rejected: window.pbRejected === true, gpc: navigator.globalPrivacyControl })");
     check("cookie banner rejected, Global Privacy Control header and navigator flag", consent === '{"rejected":true,"gpc":true}' && gpcSeen === "1", JSON.stringify({ consent, gpcSeen }));
 
+    // Fingerprint protection (opt-in): a canvas read back on the page no longer matches what was drawn.
+    const drawn = `(() => { const c = document.createElement("canvas"); c.width = 64; c.height = 64; const x = c.getContext("2d");
+      x.fillStyle = "#336699"; x.fillRect(0, 0, 64, 64); const d = x.getImageData(0, 0, 64, 64).data; let off = 0;
+      for (let i = 0; i < d.length; i += 4) if (d[i] !== 0x33 || d[i + 1] !== 0x66 || d[i + 2] !== 0x99) off++; return off; })()`;
+    const fpBefore = await evaluate(drawn);
+    await ask("setFingerprint", { enabled: true });
+    await page.call("Page.navigate", { url: `${pageUrl}empty?fp=1` });
+    await sleep(1500);
+    const fpAfter = await evaluate(drawn);
+    await ask("setFingerprint", { enabled: false });
+    check("fingerprint protection: canvas read-backs change only when it is on", fpBefore === 0 && fpAfter > 0 && fpAfter < 200, JSON.stringify({ fpBefore, fpAfter }));
+
+    // AMP: Google's AMP copy goes to the publisher's address; an AMP page goes to its canonical version.
+    await page.call("Page.navigate", { url: "https://www.google.com/amp/s/amp-test.example/news/1?x=1" });
+    await sleep(1500);
+    const { currentIndex, entries } = await page.call("Page.getNavigationHistory");
+    const ampTo = entries[currentIndex]?.url || "";
+    await page.call("Page.navigate", { url: `${pageUrl}amp` });
+    await sleep(2000);
+    const canon = await evaluate("location.pathname + location.search").catch(() => "");
+    check("AMP: Google's copy and an AMP page lead to the normal page", ampTo === "https://amp-test.example/news/1?x=1" && canon === "/empty?canon=1", JSON.stringify({ ampTo, canon }));
+
     // $urlskip: the tab is sent from a redirect link straight to the address inside it.
     await page.call("Page.navigate", { url: `${pageUrl}goto?to=${encodeURIComponent(btoa(`${pageUrl}empty?landed=1`))}` });
     await sleep(2000);
@@ -207,6 +235,46 @@ try {
     const after = await evaluate("location.href").catch(() => "");
     const afterUrl = after || (await page.call("Runtime.evaluate", { expression: "location.href", returnByValue: true })).result?.value;
     check("strict blocking: the visit shows the blocked page, Open it anyway goes on", strictPage === JSON.stringify({ page: "/ui/blocked.html", url: strictUrl }) && /strict-test\.example|chrome-error/.test(afterUrl || ""), JSON.stringify({ strictPage, afterUrl }));
+    await go(pageUrl);
+
+    // Fake-site warning: a lookalike of a known brand is sent to the warning page as the visit starts.
+    await page.call("Page.navigate", { url: "https://paypa1.com/login" });
+    await sleep(2000);
+    const fakePage = await evaluate("location.pathname + location.search").catch(() => "");
+    check("fake-site warning: a paypal lookalike shows the warning", fakePage === "/ui/blocked.html?fake=paypal", fakePage);
+    const port = new URL(pageUrl).port;
+    const snap = async (name) => {
+      if (!shotsDir) return;
+      await mkdir(shotsDir, { recursive: true });
+      const { data } = await page.call("Page.captureScreenshot", { format: "png" });
+      await writeFile(`${shotsDir}/${name}-${lang}.png`, Buffer.from(data, "base64"));
+    };
+    if (shotsDir) await snap("fake-warning");
+
+    // A password field on a page without https gets a note while it has focus (not on local addresses).
+    await go(`http://pb-http.example:${port}/login`);
+    await evaluate("document.querySelector('input[type=password]').focus()");
+    await sleep(400);
+    const httpNote = await evaluate("!!document.querySelector('privablock-note')");
+    await snap("http-password");
+    await go(`${pageUrl}login`);
+    await evaluate("document.querySelector('input[type=password]').focus()");
+    await sleep(400);
+    const localNote = await evaluate("!!document.querySelector('privablock-note')");
+    check("http password note: shown on a plain-http site, not on a local address", httpNote === true && localNote === false, JSON.stringify({ httpNote, localNote }));
+
+    // A program download from a suspected fake site (opened anyway) asks first.
+    await ask("strictBypass", { url: `http://paypa1.com:${port}/dl` });
+    await go(`http://paypa1.com:${port}/dl`);
+    let dialog = "";
+    page.on("Page.javascriptDialogOpening", (p) => {
+      dialog = p.message;
+      page.call("Page.handleJavaScriptDialog", { accept: false });
+    });
+    await evaluate("setTimeout(() => document.getElementById('dl').click(), 0)");
+    await sleep(1500);
+    const stayed = await evaluate("location.pathname");
+    check("fake-site download: asks first, Cancel keeps the file from loading", /paypa1\.com/.test(dialog) && stayed === "/dl", JSON.stringify({ dialog: dialog.slice(0, 60), stayed }));
     await go(pageUrl);
 
     const before = await ask("getSettings");

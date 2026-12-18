@@ -5,6 +5,21 @@
 - Chromium: redirect links (mail click trackers, affiliate hops) now go straight to the real address, as on
   Firefox (about 210 list rules).
 - Popup in English: the third site switch is called *Media* ("Video & audio" didn't fit).
+- AMP links open the publisher's own page: Google's AMP copies are redirected (both browsers), and an AMP page
+  on the publisher's site goes to the normal version it names.
+- Popup: a tracking grade next to the companies row, A to F, from the number of tracking companies and the
+  requests they made (each company a point, requests on a log scale, so one busy company can't reach F); *Settings > Report*
+  shows the same grade next to each site. Opening the companies list says which numbers gave the grade.
+- Fake-site warning (both browsers, on by default): an address made to look like a known bank, state service
+  or big shop (look-alike letters, digits for letters, the brand name with a hyphen, the brand's address put in
+  front of another site, one typo in a long name) lands on a warning page first. About 90 Turkish and global
+  brands; a domain the company list says the brand owns (google-analytics.com) is never flagged. *My protected
+  sites* (Settings > Protection) adds your own bank or work sign-in. The page itself was redrawn: a hedgehog,
+  what to do next, and why the warning showed.
+- A password field on a page without https shows a note while you type (local addresses are left alone).
+- A program or archive downloaded from a suspected fake site (opened anyway) asks before it downloads. *Open it anyway* lets it through until the browser closes.
+- Chromium: optional fingerprinting protection (Settings > Protection, off by default). Canvas and audio
+  read-backs get a faint change that differs per site, so the browser no longer looks the same everywhere.
 
 ## 3.4.5 — 2026-12-17
 
