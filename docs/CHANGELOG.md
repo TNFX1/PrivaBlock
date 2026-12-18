@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 3.4.6 — 2026-12-18
 
 - Chromium: redirect links (mail click trackers, affiliate hops) now go straight to the real address, as on
   Firefox (about 210 list rules).
