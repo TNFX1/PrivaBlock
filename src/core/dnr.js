@@ -228,6 +228,27 @@ const PARAM_TYPES = ["main_frame", "sub_frame"];
 /** "a.b.com" → ["a.b.com", "b.com", "com"] */
 const selfAndParents = (d) => d.split(".").map((_, i, parts) => parts.slice(i).join("."));
 
+const SAFE_ACTIONS = new Set(["block", "allow", "allowAllRequests", "upgradeScheme"]);
+
+/**
+ * Keep dynamic rules inside Chromium's three caps: all rules, "unsafe" rules (redirect, modifyHeaders…)
+ * and regex rules. updateDynamicRules is all or nothing, so one rule over any cap would drop every
+ * change. Earlier rules win (site switches come first); `dropped` counts what did not fit.
+ */
+export function fitDynamicLimits(rules, { max, unsafe, regex }) {
+  const kept = [];
+  let unsafeCount = 0, regexCount = 0;
+  for (const r of rules) {
+    const isUnsafe = !SAFE_ACTIONS.has(r.action.type);
+    const isRegex = !!r.condition?.regexFilter;
+    if (kept.length >= max || (isUnsafe && unsafeCount >= unsafe) || (isRegex && regexCount >= regex)) continue;
+    kept.push(r);
+    if (isUnsafe) unsafeCount++;
+    if (isRegex) regexCount++;
+  }
+  return { rules: kept, dropped: rules.length - kept.length };
+}
+
 /**
  * $removeparam filters → DNR rules that strip query parameters ({ rules, skipped }).
  * Chromium applies only ONE redirect rule to a request, so the rules must not overlap: one rule per

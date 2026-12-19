@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { siteOf, sameSite, hostOfInput } from "../src/core/psl.js";
 import { parseList, parseNetworkFilter, badfiltersOf } from "../src/core/filters.js";
 import { Engine, patternToken } from "../src/core/engine.js";
-import { listToRules, filterToRule, removeparamRules, siteSwitchRules, relaxedRegexRule } from "../src/core/dnr.js";
+import { listToRules, filterToRule, removeparamRules, fitDynamicLimits, siteSwitchRules, relaxedRegexRule } from "../src/core/dnr.js";
 import { enabledLists, PROFILES, LISTS, tooManyLists } from "../src/core/lists.js";
 import { quillCount, quillShape } from "../src/core/quills.js";
 import { loadSettings, pickerFilter, withFilter, backupOf, backupValues, switchOn, withSwitch } from "../src/core/runtime.js";
@@ -657,4 +657,14 @@ test("a protected site pasted from the address bar counts as its host", () => {
   assert.equal(hostOfInput("bankam.com.tr:8443/"), "bankam.com.tr");
   assert.equal(hostOfInput(" bankam.com.tr. "), "bankam.com.tr");
   assert.equal(hostOfInput("https://"), "");
+});
+
+test("dynamic rules stay inside Chromium's unsafe and regex caps, earlier rules first", () => {
+  const block = (i) => ({ id: i, action: { type: "block" }, condition: { urlFilter: `a${i}` } });
+  const redirect = (i) => ({ id: i, action: { type: "redirect", redirect: { extensionPath: "/x" } }, condition: { urlFilter: `r${i}` } });
+  const regex = (i) => ({ id: i, action: { type: "block" }, condition: { regexFilter: `^r${i}` } });
+  const rules = [redirect(1), regex(2), block(3), redirect(4), regex(5), block(6), redirect(7)];
+  const { rules: kept, dropped } = fitDynamicLimits(rules, { max: 5, unsafe: 2, regex: 1 });
+  assert.deepEqual(kept.map((r) => r.id), [1, 2, 3, 4, 6]);
+  assert.equal(dropped, 2);
 });

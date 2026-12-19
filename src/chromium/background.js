@@ -3,7 +3,7 @@
 import { Engine } from "../core/engine.js";
 import { parseList } from "../core/filters.js";
 import { LISTS, PROFILES, enabledLists } from "../core/lists.js";
-import { listToRules, removeparamRules, siteDisabledRule, siteSwitchRules, relaxedRegexRule, PRIORITY, STRICT_PAGE, GPC_RULE } from "../core/dnr.js";
+import { listToRules, removeparamRules, fitDynamicLimits, siteDisabledRule, siteSwitchRules, relaxedRegexRule, PRIORITY, STRICT_PAGE, GPC_RULE } from "../core/dnr.js";
 import { normalizeHost, domainMatches, siteOf } from "../core/psl.js";
 import { companyOf, addHit, summary, pageCompanies } from "../core/report.js";
 import { loadSettings, migrate, fetchList, siteForUrl, pickerFilter, withFilter, backupValues, today, SITE_SWITCHES, switchOn, withSwitch } from "../core/runtime.js";
@@ -100,10 +100,12 @@ async function applyDynamicRules(settings, force = false) {
   const room = Math.max(0, MAX_DYNAMIC - rules.length);
   rules.push(...cleaning.slice(0, room));
   truncated += Math.max(0, cleaning.length - room);
-  rules.forEach((r, i) => { r.id = i + 1; }); // skipped regex rules leave gaps that later lists' ids would reuse
+  const fit = fitDynamicLimits(rules, { max: MAX_DYNAMIC, unsafe: dnr.MAX_NUMBER_OF_UNSAFE_DYNAMIC_RULES ?? 5000, regex: dnr.MAX_NUMBER_OF_REGEX_RULES ?? 1000 });
+  truncated += fit.dropped;
+  fit.rules.forEach((r, i) => { r.id = i + 1; }); // skipped regex rules leave gaps that later lists' ids would reuse
   const old = await dnr.getDynamicRules();
-  await dnr.updateDynamicRules({ removeRuleIds: old.map((r) => r.id), addRules: rules });
-  await chrome.storage.local.set({ dynamicStatus: { lists, truncated, count: rules.length, max: MAX_DYNAMIC, updated: Date.now() } });
+  await dnr.updateDynamicRules({ removeRuleIds: old.map((r) => r.id), addRules: fit.rules });
+  await chrome.storage.local.set({ dynamicStatus: { lists, truncated, count: fit.rules.length, max: MAX_DYNAMIC, updated: Date.now() } });
 }
 
 // Chromium's answer per regex (RE2 refuses some, e.g. over its memory cap): one refused regex would fail the whole
