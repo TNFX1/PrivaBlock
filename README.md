@@ -17,7 +17,7 @@
 
 Part of the [PrivaApps](https://tnfx1.github.io) family with [PrivaVault](https://github.com/TNFX1/PrivaVault) and [PrivaClean](https://github.com/TNFX1/PrivaClean).
 
-<img src="docs/images/popup.png" width="49%" alt="The PrivaBlock popup on a news page in the light theme: 46 requests blocked, about 690 kB of data not downloaded, a row of white quills, per-site switches, the companies blocked, today's total and the page tools"> <img src="docs/images/popup-dark.png" width="49%" alt="The same popup in the dark theme">
+<img src="docs/images/readme-blocks.webp" width="100%" alt="Blocks ads and trackers on every page: the PrivaBlock popup on a news page with 46 requests blocked, about 690 kB not downloaded, grade E and the six companies blocked">
 
 </div>
 
@@ -44,7 +44,9 @@ as a zip, for loading by hand (`chrome://extensions` → *Developer mode* → *L
 - **Whole sites the lists block**: you get a PrivaBlock page saying so, with *Go back* and *Open it anyway*.
 - **Trackers hidden under a site's own name** (`metrics.site.com` that is really a tracker; Firefox).
 
-<img src="docs/images/blocked-site.png" width="49%" alt="The page shown instead of a site a filter list blocks whole: a hedgehog with a blue stop badge, the address, what you can do, and Go back and Open it anyway buttons"> <img src="docs/images/blocked-site-dark.png" width="49%" alt="The same page in the dark theme">
+<img src="docs/images/readme-before-after.webp" width="100%" alt="The same news page without PrivaBlock, with three ad boxes and a cookie banner, and with PrivaBlock, clean">
+
+<img src="docs/images/readme-blocked-site.webp" width="100%" alt="The page shown instead of a site a filter list blocks whole: a hedgehog with a blue stop badge, the address, what you can do, and Go back and Open it anyway buttons">
 
 ### Protects your privacy
 - **Rejects cookie banners**: where a site uses a known consent tool (OneTrust, Cookiebot, Didomi,
@@ -66,7 +68,7 @@ as a zip, for loading by hand (`chrome://extensions` → *Developer mode* → *L
 - **Optional fingerprinting protection** (off by default): Firefox's own *resist fingerprinting*; on Chromium,
   canvas and audio read-backs get a faint change that differs on every site.
 
-<img src="docs/images/fake-site.png" width="49%" alt="The fake-site warning for paypal.com.secure-login.xyz: a hedgehog with a red exclamation badge, This may be a fake site, the address, what you can do, and a Go back button"> <img src="docs/images/fake-site-dark.png" width="49%" alt="The same warning in the dark theme">
+<img src="docs/images/readme-fake-site.webp" width="100%" alt="The fake-site warning for paypal.com.secure-login.xyz: a hedgehog with a red exclamation badge, This may be a fake site, the address, what you can do, and a Go back button">
 
 ### Puts you in control
 - **Something broken on this site?** One button turns protection off there and reloads; then keep it off,
@@ -81,6 +83,8 @@ as a zip, for loading by hand (`chrome://extensions` → *Developer mode* → *L
 - A count on the toolbar icon; in the popup the page's total, a row of quills (one per blocked request) and an
   estimate of the data not downloaded.
 - A **logger** with every blocked request and the list that blocked it.
+
+<img src="docs/images/readme-grade.webp" width="100%" alt="Grade E in the popup: 6 tracking companies made 46 requests, all blocked; Google 17, Meta Platforms 9, Microsoft 7, Amazon 6, Criteo 4, Taboola 3">
 
 English and Turkish; light and dark theme follow your system.
 
@@ -185,6 +189,8 @@ izleyicileri engeller. Hesap, sunucu ve analitik yoktur; ayarlar ve istatistikle
 **Kurulum:** Firefox için [Firefox Eklentileri](https://addons.mozilla.org/firefox/addon/privablock/),
 Chrome, Brave, Edge ve diğerleri için [Chrome Web Store](https://chromewebstore.google.com/detail/privablock/bphhhdflmnbnjefjdhmicpcbgigiolhf).
 
+<img src="docs/images/readme-tr-blocks.webp" width="100%" alt="Her sayfada reklamları ve izleyicileri engeller: haber sayfasında PrivaBlock penceresi, 46 istek engellendi, yaklaşık 690 kB indirilmedi, E notu ve engellenen altı şirket">
+
 **Engeller**
 - Reklam ve izleyicileri; uBlock, EasyList, EasyPrivacy, HaGeZi ve AdGuard listeleriyle. Hafif, Dengeli ve Sıkı profiller
 - Tarayıcı Türkçeyse AdGuard Türkçe ve Türk sitelerindeki KVKK/çerez uyarılarını gizleyen PrivaBlock – Türkiye
@@ -193,6 +199,10 @@ Chrome, Brave, Edge ve diğerleri için [Chrome Web Store](https://chromewebstor
 - "Reklam engelleyiciyi kapat" uyarılarını, açılır reklam sekmelerini ve video oynatıcı reklamlarını
 - Listelerin tamamen engellediği sitelerde, *Geri dön* ve *Yine de aç* seçenekli bir uyarı sayfası gösterir
 - Sitenin kendi alt alanına gizlenmiş izleyicileri (Firefox)
+
+<img src="docs/images/readme-tr-before-after.webp" width="100%" alt="Aynı haber sayfası: PrivaBlock olmadan üç reklam kutusu ve çerez penceresiyle, PrivaBlock ile temiz">
+
+<img src="docs/images/readme-tr-blocked-site.webp" width="100%" alt="Filtre listesinin tamamen engellediği site yerine açılan sayfa: mavi dur rozetli kirpi, adres, yapabilecekleriniz, Geri dön ve Yine de aç düğmeleri">
 
 **Gizliliğinizi korur**
 - Çerez pencerelerinde sizin yerinize "Tümünü reddet"e basar (bilinen çerez araçlarında; kapatılabilir)
@@ -204,7 +214,9 @@ Chrome, Brave, Edge ve diğerleri için [Chrome Web Store](https://chromewebstor
 - Sade dilde gizlilik raporu: bu sayfada hangi şirketlerin engellendiği ve A'dan F'ye izleme notu (şirket sayısı ve istek sayısına göre), son 7 günde kimin en çok denediği
 - İsteğe bağlı parmak izi koruması (Firefox'un kendi koruması; Chrome'da tuval ve ses okumalarına her sitede farklı küçük değişiklik)
 
-<img src="docs/images/sahte-site.png" width="49%" alt="garantibbva-giris.com için sahte site uyarısı: kırmızı ünlem rozetli kirpi, Bu site sahte olabilir başlığı, adres, yapabilecekleriniz ve Geri dön düğmesi"> <img src="docs/images/sahte-site-koyu.png" width="49%" alt="Aynı uyarı koyu temada">
+<img src="docs/images/readme-tr-fake-site.webp" width="100%" alt="garantibbva-giris.com için sahte site uyarısı: kırmızı ünlem rozetli kirpi, Bu site sahte olabilir başlığı, adres, yapabilecekleriniz ve Geri dön düğmesi">
+
+<img src="docs/images/readme-tr-grade.webp" width="100%" alt="Pencerede E notu: 6 izleyici şirket 46 istek yaptı, hepsi engellendi; Google 17, Meta Platforms 9, Microsoft 7, Amazon 6, Criteo 4, Taboola 3">
 
 **Kontrol sizde**
 - "Bu sitede bir şey mi bozuk?" düğmesi: korumayı o sitede kapatıp sayfayı yeniler, düzeldiyse öyle bırakırsınız
