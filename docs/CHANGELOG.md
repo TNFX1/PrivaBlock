@@ -1,5 +1,17 @@
 # Changelog
 
+## 3.4.7 — 2026-12-19
+
+- Chromium: the toolbar number is the page's blocked count again, the same as the popup. Since 3.4.4 it was
+  the browser's own count of rule matches, which also took in every request that got the Global Privacy
+  Control header: on a busy page it showed about every request (YouTube: 126 against 5 blocked).
+- Popup: smaller. Less room above and below the count, slimmer rows, and Logger and Settings share one line at
+  the bottom.
+- Popup: *Report* at the bottom opens a GitHub issue for something the lists let through (only the site name
+  goes into it).
+- Popup wording: the two element buttons say how long they last (*Hide an element permanently*, *Remove an element
+  temporarily*), and the data line under the count reads *About 705 kB of data saved*.
+
 ## 3.4.6 — 2026-12-18
 
 - Chromium: redirect links (mail click trackers, affiliate hops) now go straight to the real address, as on

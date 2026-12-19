@@ -36,6 +36,9 @@ function render(s, c) {
   const trial = !!s?.web && state === "off" && localStorage.getItem("trial") === s.site;
   $("trial").hidden = !trial;
   $("broken").hidden = $("picker").hidden;
+  // "Report": something these lists let through. Only the site goes into the address, never the page.
+  $("report").hidden = !s?.web;
+  if (s?.web) $("report").href = `https://github.com/TNFX1/PrivaBlock/issues/new?title=${encodeURIComponent(`Not blocked: ${s.site}`)}&body=${encodeURIComponent(`Site: ${s.site}\nWhat was not blocked (an ad, a cookie notice, a pop-up…):\n`)}`;
   if (trial) $("trialReport").href = `https://github.com/TNFX1/PrivaBlock/issues/new?title=${encodeURIComponent(`Broken site: ${s.site}`)}&body=${encodeURIComponent(`Page: ${s.site}\nWhat is broken:\n`)}`;
   $("today").textContent = s?.dailyBlocked ? `${formatNumber(s.dailyBlocked)} · ${t("popupSavedShort", savedData(s.dailyBlocked))}` : formatNumber(s?.dailyBlocked);
   $("saved").hidden = state !== "on";

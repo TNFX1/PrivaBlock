@@ -243,6 +243,7 @@ async function changeTabCounts(change) {
   saveTimer ??= setTimeout(() => {
     saveTimer = null;
     chrome.storage.session.set({ tabCounts: Object.fromEntries(counts) }).catch(() => {});
+    updateBadges(counts);
   }, 500);
 }
 
@@ -332,6 +333,7 @@ chrome.webRequest.onBeforeRedirect.addListener((details) => {
 chrome.tabs.onRemoved.addListener((tabId) => {
   changeTabCounts((counts) => counts.delete(tabId));
   tabSites.delete(tabId);
+  badgeShown.delete(tabId);
 });
 
 // ------------------------------------------------------------------ privacy report
@@ -374,7 +376,7 @@ const loadWeek = () => (week ??= chrome.storage.local.get("report").then(({ repo
 // Settings for recording, read once and again only after they change (a busy page blocks hundreds of requests).
 let reportSettings = null;
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === "local" && ("reportEnabled" in changes || "disabledSites" in changes)) reportSettings = null;
+  if (area === "local" && ("reportEnabled" in changes || "disabledSites" in changes || "showBadge" in changes)) reportSettings = null;
 });
 
 async function recordWeek(tabId, company) {
@@ -433,16 +435,32 @@ async function matchedOnTab(tabId) {
   }));
 }
 
-// The toolbar number is Chromium's own count of matched rules. 3.0.0 never showed it: it called
-// setExtensionActionOptions on chrome.action, where it does not exist, instead of declarativeNetRequest.
+// The toolbar number is the popup's count, set here. Chromium's own action count (displayActionCountAsBadgeText,
+// used until 3.4.6) counts every rule match, so since 3.4.4 it took in each request the GPC rule adds its
+// header to: about every request on the page, far above the blocks.
+const badgeShown = new Map(); // tabId -> "document:text" last set; Chromium clears a tab's text when a new document loads
+async function updateBadges(counts, settings) {
+  settings = await (settings ?? (reportSettings ??= loadSettings(chrome.storage.local)));
+  for (const [tabId, c] of counts) {
+    let text = "";
+    if (settings.showBadge && c.n) {
+      const { site } = await tabSite(tabId);
+      if (site && !settings.disabledSites.some((d) => domainMatches(site, d))) text = c.n > 999 ? "999+" : String(c.n);
+    }
+    const key = `${c.doc}:${text}`;
+    if (badgeShown.get(tabId) === key) continue;
+    badgeShown.set(tabId, key);
+    chrome.action.setBadgeText({ tabId, text }).catch(() => {});
+  }
+}
+
+// Turns Chromium's automatic count off (it stays on for installs from before 3.4.7) and redraws every tab's number.
 // Never rejects, so a browser without the option still starts the worker and runs the other steps.
 async function applyBadgeOption() {
-  try {
-    const { showBadge } = await loadSettings(chrome.storage.local);
-    await dnr.setExtensionActionOptions({ displayActionCountAsBadgeText: showBadge });
-  } catch (error) {
-    console.error("PrivaBlock badge count option failed", error);
-  }
+  await dnr.setExtensionActionOptions({ displayActionCountAsBadgeText: false }).catch(() => {});
+  reportSettings = null; // the change event that would reset it may not have come yet
+  badgeShown.clear();
+  await updateBadges(await loadTabCounts()).catch((error) => console.error("PrivaBlock badge failed", error));
 }
 
 const handlers = {
@@ -535,7 +553,7 @@ const handlers = {
     else sites.add(site);
     await updateSetting({ disabledSites: [...sites] });
     if (Number.isInteger(tabId)) chrome.tabs.reload(tabId).catch(() => {});
-    else await clearSiteBadges(site, enabled);
+    else await applyBadgeOption(); // reloads nothing: the open tabs' numbers are cleared (or come back) here
     return { ok: true };
   },
   async setSiteSwitch({ site, name, enabled, tabId }) {
@@ -651,17 +669,6 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   Promise.resolve(handler(message, sender)).then(sendResponse, (error) => sendResponse({ ok: false, error: String(error.message || error) }));
   return true; // async response
 });
-
-// A site switched off from Settings reloads nothing, and Chromium keeps its automatic toolbar count for
-// the open tabs. Text set for a tab wins over that count until the tab navigates; null hands it back.
-async function clearSiteBadges(site, enabled) {
-  for (const tab of await chrome.tabs.query({})) {
-    const tabSite = siteForUrl(tab.url);
-    if (!tabSite || !domainMatches(tabSite, site)) continue;
-    // A browser that refuses null throws before returning a promise.
-    await Promise.resolve().then(() => chrome.action.setBadgeText({ tabId: tab.id, text: enabled ? null : "" })).catch(() => {});
-  }
-}
 
 // ------------------------------------------------------------------ popups
 

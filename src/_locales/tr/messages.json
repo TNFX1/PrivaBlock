@@ -11,6 +11,12 @@
  "popupLogger": {
   "message": "Kayıt defteri"
  },
+ "popupReport": {
+  "message": "Bildir"
+ },
+ "popupReportHint": {
+  "message": "Burada engellenmeyen bir şey mi var? GitHub'da bildir"
+ },
  "popupSettings": {
   "message": "Ayarlar"
  },
@@ -306,10 +312,13 @@
   "message": "Sayfada engellenen istek sayısı araç çubuğu ikonunda görünür"
  },
  "popupPicker": {
-  "message": "Bir öğeyi gizle"
+  "message": "Bir öğeyi kalıcı gizle"
+ },
+ "popupPickerHint": {
+  "message": "Sayfada bir şey seç. PrivaBlock onu her girişte gizler (Ayarlar > Filtrelerim'den geri alınır)."
  },
  "popupZapper": {
-  "message": "Bir öğeyi hemen sil"
+  "message": "Bir öğeyi geçici kaldır"
  },
  "popupZapperHint": {
   "message": "Sayfada tıkladığınız öğeler, sayfa yenilenene kadar kaybolur. Kural kaydedilmez."
@@ -522,7 +531,7 @@
   "message": "Neyin bozulduğunu bize bildir (GitHub)"
  },
  "popupSaved": {
-  "message": "≈ $1 veri indirilmedi"
+  "message": "Yaklaşık $1 veri tasarrufu"
  },
  "popupSavedShort": {
   "message": "≈ $1"

@@ -38,12 +38,15 @@
   <button id="companies" class="row companies" type="button" aria-expanded="false" data-i18n-title="popupCompaniesTitle" hidden><b id="grade" class="grade" aria-hidden="true"></b><span id="companiesText"></span><span class="chev" aria-hidden="true">›</span></button>
   <div id="companyList" class="company-list" hidden></div>
   <div id="todayRow" class="row dim" hidden><span data-i18n="popupToday"></span><b id="today"></b></div>
-  <button id="picker" class="row" type="button" data-i18n="popupPicker" hidden></button>
+  <button id="picker" class="row" type="button" data-i18n="popupPicker" data-i18n-title="popupPickerHint" hidden></button>
   <button id="zapper" class="row" type="button" data-i18n="popupZapper" data-i18n-title="popupZapperHint" hidden></button>
   <button id="broken" class="row" type="button" data-i18n="popupBroken" data-i18n-title="popupBrokenHint" hidden></button>
-  <button id="logger" class="row" type="button" data-i18n="popupLogger"></button>
-  <button id="settings" class="row" type="button" data-i18n="popupSettings"></button>
 </section>
+<nav class="foot">
+  <button id="logger" type="button" data-i18n="popupLogger"></button>
+  <a id="report" href="#" target="_blank" rel="noopener" data-i18n="popupReport" data-i18n-title="popupReportHint" hidden></a>
+  <button id="settings" type="button" data-i18n="popupSettings"></button>
+</nav>
 <script type="module" src="popup.js"></script>
 </body>
 </html>

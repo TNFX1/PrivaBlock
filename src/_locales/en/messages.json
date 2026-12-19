@@ -11,6 +11,12 @@
  "popupLogger": {
   "message": "Logger"
  },
+ "popupReport": {
+  "message": "Report"
+ },
+ "popupReportHint": {
+  "message": "Something not blocked here? Report it on GitHub"
+ },
  "popupSettings": {
   "message": "Settings"
  },
@@ -306,10 +312,13 @@
   "message": "The number of requests blocked on the page appears on the toolbar icon"
  },
  "popupPicker": {
-  "message": "Hide an element"
+  "message": "Hide an element permanently"
+ },
+ "popupPickerHint": {
+  "message": "Pick something on the page. PrivaBlock hides it on every visit (undo in Settings > My filters)."
  },
  "popupZapper": {
-  "message": "Remove an element now"
+  "message": "Remove an element temporarily"
  },
  "popupZapperHint": {
   "message": "Click things on the page to remove them until you reload. Nothing is saved."
@@ -522,7 +531,7 @@
   "message": "Tell us what broke (GitHub)"
  },
  "popupSaved": {
-  "message": "≈ $1 of data not downloaded"
+  "message": "About $1 of data saved"
  },
  "popupSavedShort": {
   "message": "≈ $1"

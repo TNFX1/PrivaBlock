@@ -2,7 +2,7 @@
 // driven over the DevTools protocol. Same checks as the Firefox test, plus a Turkish UI screenshot.
 //   npm run build && node tests/browser/chromium-smoke.mjs [--browser helium-browser] [--dark] [--lang tr] [--shots DIR]
 import { spawn } from "node:child_process";
-import { mkdtemp, rm, mkdir, writeFile, readFile } from "node:fs/promises";
+import { mkdtemp, rm, mkdir, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { quillCount } from "../../src/core/quills.js";
@@ -304,26 +304,18 @@ try {
   check("report: switching it off empties it", reportOff && !reportOff.enabled && reportOff.blocked === 0, JSON.stringify(reportOff));
   await sendIn(statsPage, "setReportEnabled", { enabled: true });
 
-  // getBadgeText can't read Chromium's automatic count, so read the option Chromium saves in the profile
-  // (it writes Preferences about 10 s after a change).
-  const countOption = async (want) => {
-    let v;
-    for (let i = 0; i < 30; i++) {
-      v = (await readFile(`${profile}/Default/Preferences`, "utf8").catch(() => "")).match(/"dnr_use_action_count_as_badge_text":\s*(true|false)/)?.[1];
-      if (v === want) break;
-      await sleep(1000);
-    }
-    return v;
-  };
-  const optionAtStart = await countOption("true");
+  // The toolbar number is the popup's count. Chromium's automatic count (3.4.4–3.4.6) also took in every request the
+  // GPC header rule touched, so it ran far above the blocks.
+  const badgeNow = () => evalIn(statsPage, `(async () => { const [tab] = await chrome.tabs.query({ url: ${JSON.stringify(`${pageUrl}*`)} }); return [await chrome.action.getBadgeText({ tabId: tab.id }), (await chrome.runtime.sendMessage({ type: "getStats", tabId: tab.id })).pageBlocked]; })()`);
+  const [badgeAtStart, blockedNow] = await badgeNow();
   await sendIn(statsPage, "setShowBadge", { enabled: false });
   const badgeOff = (await sendIn(statsPage, "getSettings")).showBadge;
-  const optionOff = await countOption("false");
+  const [textOff] = await badgeNow();
   await sendIn(statsPage, "setShowBadge", { enabled: true });
   const badgeOn = (await sendIn(statsPage, "getSettings")).showBadge;
-  const optionOn = await countOption("true");
+  const [textOn] = await badgeNow();
   check("badge setting round-trips", badgeOff === false && badgeOn === true, JSON.stringify({ badgeOff, badgeOn }));
-  check("Chromium's toolbar count is on at start and follows the setting", optionAtStart === "true" && optionOff === "false" && optionOn === "true", JSON.stringify({ optionAtStart, optionOff, optionOn }));
+  check("the toolbar number is the popup's count and follows the setting", badgeAtStart === String(blockedNow) && textOff === "" && textOn === String(blockedNow), JSON.stringify({ badgeAtStart, blockedNow, textOff, textOn }));
 
   // The real popup page reads the active tab: open it in its own tab, then bring the test tab to the front.
   const popupTarget = await json(`/json/new?${BASE}/ui/popup.html`, "PUT");
