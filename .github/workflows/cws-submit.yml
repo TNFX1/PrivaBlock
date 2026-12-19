@@ -1,12 +1,16 @@
-# Sends an already released version to the Chrome Web Store (run by hand), e.g. when the tag's own
-# submission failed because an earlier version was still in review. Uses the Chromium zip from that release.
+# Sends a released version to the Chrome Web Store, e.g. when the tag's own submission failed because an
+# earlier version or a listing change was still in review. Uses the Chromium zip from that release.
+# Every 3 hours (or by hand with no version) it sends the latest release by itself once the store is free:
+# nothing happens while something is in review or when the store already has that version.
 name: Submit a release to the Chrome Web Store
 on:
+  schedule:
+    - cron: "17 */3 * * *"
   workflow_dispatch:
     inputs:
       version:
-        description: "Version without the v, e.g. 3.4.5"
-        required: true
+        description: "Version without the v, e.g. 3.4.5 (empty: the latest release, only if the store is free)"
+        required: false
       cancel_review:
         description: "First cancel the version now in review (the store refuses a new one until then)"
         type: boolean
@@ -20,10 +24,49 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - name: Release zip
+      - name: Which version
+        id: pick
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           V: ${{ inputs.version }}
+        run: |
+          if [ -n "$V" ]; then echo "v=$V" >> "$GITHUB_OUTPUT"; echo "auto=" >> "$GITHUB_OUTPUT"; exit 0; fi
+          # the latest release is the last v* tag (weekly lists-* releases are never marked latest)
+          tag=$(gh release view -R "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
+          echo "v=${tag#v}" >> "$GITHUB_OUTPUT"; echo "auto=1" >> "$GITHUB_OUTPUT"
+      - name: Is the store free and without this version
+        id: free
+        if: steps.pick.outputs.auto
+        env:
+          CLIENT_ID: ${{ secrets.CWS_CLIENT_ID }}
+          CLIENT_SECRET: ${{ secrets.CWS_CLIENT_SECRET }}
+          REFRESH_TOKEN: ${{ secrets.CWS_REFRESH_TOKEN }}
+          PUBLISHER_ID: ${{ secrets.CWS_PUBLISHER_ID }}
+          EXTENSION_ID: ${{ secrets.CWS_EXTENSION_ID }}
+          V: ${{ steps.pick.outputs.v }}
+        run: |
+          node -e '
+            const e = Object.fromEntries(Object.entries(process.env).map(([k, v]) => [k, v.replace(/\s/g, "")]));
+            const out = (k, v) => require("fs").appendFileSync(process.env.GITHUB_OUTPUT, `${k}=${v}\n`);
+            (async () => {
+              const t = await fetch("https://oauth2.googleapis.com/token", { method: "POST", body: new URLSearchParams({ client_id: e.CLIENT_ID, client_secret: e.CLIENT_SECRET, refresh_token: e.REFRESH_TOKEN, grant_type: "refresh_token" }) });
+              const tj = await t.json();
+              if (!t.ok) { console.log(`::error::Google refused the refresh token: ${tj.error}`); process.exit(1); }
+              const r = await fetch(`https://chromewebstore.googleapis.com/v2/publishers/${e.PUBLISHER_ID}/items/${e.EXTENSION_ID}:fetchStatus`, { headers: { Authorization: `Bearer ${tj.access_token}` } });
+              const j = await r.json().catch(() => ({}));
+              if (!r.ok) { console.log(`::error::Chrome Web Store answered HTTP ${r.status}: ${j.error?.message || ""}`); process.exit(1); }
+              const text = JSON.stringify(j);
+              console.log(text);
+              if (text.includes(`"crxVersion":"${e.V}"`)) { console.log(`The store already has ${e.V}`); return out("go", ""); }
+              if (/PENDING_REVIEW|IN_REVIEW/.test(text)) { console.log("Something is in review; trying again later"); return out("go", ""); }
+              out("go", "1");
+            })();
+          '
+      - name: Release zip
+        if: ${{ !steps.pick.outputs.auto || steps.free.outputs.go }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          V: ${{ steps.pick.outputs.v }}
         run: gh release download "v$V" -R "$GITHUB_REPOSITORY" -p "privablock-chromium-$V.zip" -D "$RUNNER_TEMP"
       - name: Cancel the submission in review
         if: inputs.cancel_review
@@ -47,13 +90,14 @@ jobs:
             })();
           '
       - name: Submit to the Chrome Web Store
+        if: ${{ !steps.pick.outputs.auto || steps.free.outputs.go }}
         env:
           CLIENT_ID: ${{ secrets.CWS_CLIENT_ID }}
           CLIENT_SECRET: ${{ secrets.CWS_CLIENT_SECRET }}
           REFRESH_TOKEN: ${{ secrets.CWS_REFRESH_TOKEN }}
           PUBLISHER_ID: ${{ secrets.CWS_PUBLISHER_ID }}
           EXTENSION_ID: ${{ secrets.CWS_EXTENSION_ID }}
-          V: ${{ inputs.version }}
+          V: ${{ steps.pick.outputs.v }}
         run: |
           for k in CLIENT_ID CLIENT_SECRET REFRESH_TOKEN PUBLISHER_ID EXTENSION_ID; do export "$k=$(printf '%s' "${!k}" | tr -d '[:space:]')"; done
           npx -y chrome-webstore-upload-cli@4.0.2 --source "$RUNNER_TEMP/privablock-chromium-$V.zip"
