@@ -66,7 +66,7 @@ as a zip, for loading by hand (`chrome://extensions` → *Developer mode* → *L
 - **Optional fingerprinting protection** (off by default): Firefox's own *resist fingerprinting*; on Chromium,
   canvas and audio read-backs get a faint change that differs on every site.
 
-<img src="docs/images/fake-site.png" width="49%" alt="The fake-site warning for garantibbva-giris.com: a hedgehog with a red exclamation badge, This may be a fake site, the address, what you can do, and a Go back button"> <img src="docs/images/fake-site-dark.png" width="49%" alt="The same warning in the dark theme">
+<img src="docs/images/fake-site.png" width="49%" alt="The fake-site warning for paypal.com.secure-login.xyz: a hedgehog with a red exclamation badge, This may be a fake site, the address, what you can do, and a Go back button"> <img src="docs/images/fake-site-dark.png" width="49%" alt="The same warning in the dark theme">
 
 ### Puts you in control
 - **Something broken on this site?** One button turns protection off there and reloads; then keep it off,
