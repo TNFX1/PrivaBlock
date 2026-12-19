@@ -396,6 +396,10 @@ try {
   await json(`/json/close/${statsTarget.id}`).catch(() => {});
 
   await go(`${BASE}/ui/settings.html`);
+  await evaluate(`(async () => { const box = document.getElementById("protectedSites"); box.value = "https://www.ornekbankam.com.tr/giris?x=1"; box.dispatchEvent(new Event("change")); await new Promise((r) => setTimeout(r, 500)); })()`);
+  const protectedNow = (await send("getSettings")).protectedSites;
+  check("protected sites: an address pasted from the address bar is saved as its host", JSON.stringify(protectedNow) === '["www.ornekbankam.com.tr"]', JSON.stringify(protectedNow));
+  await send("setProtectedSites", { sites: [] });
   await send("setSiteEnabled", { site: "127.0.0.1", enabled: false });
   await go(pageUrl);
   await sleep(2000);

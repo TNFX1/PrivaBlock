@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.4.8 — 2026-12-19
+
+- Settings → *My protected sites*: an address pasted from the address bar (`https://www.mybank.com/login`) is
+  saved as its site name. Before, the whole address was kept and that site got no fake-site warning at all.
+
 ## 3.4.7 — 2026-12-19
 
 - Chromium: the toolbar number is the page's blocked count again, the same as the popup. Since 3.4.4 it was

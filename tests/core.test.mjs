@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { siteOf, sameSite } from "../src/core/psl.js";
+import { siteOf, sameSite, hostOfInput } from "../src/core/psl.js";
 import { parseList, parseNetworkFilter, badfiltersOf } from "../src/core/filters.js";
 import { Engine, patternToken } from "../src/core/engine.js";
 import { listToRules, filterToRule, removeparamRules, siteSwitchRules, relaxedRegexRule } from "../src/core/dnr.js";
@@ -650,4 +650,11 @@ test("fake-site warning: the user's own protected sites are guarded too", async 
   assert.equal(lookalikeOf("ornekbank.com.tr", own), "");
   assert.equal(lookalikeOf("paypa1.com", own), "paypal"); // the built-in brands still count
   assert.equal(lookalikeOf("0rnekbank.com"), ""); // only when the user asked for it
+});
+
+test("a protected site pasted from the address bar counts as its host", () => {
+  assert.equal(hostOfInput("https://www.Bankam.com.tr/giris?x=1"), "www.bankam.com.tr");
+  assert.equal(hostOfInput("bankam.com.tr:8443/"), "bankam.com.tr");
+  assert.equal(hostOfInput(" bankam.com.tr. "), "bankam.com.tr");
+  assert.equal(hostOfInput("https://"), "");
 });

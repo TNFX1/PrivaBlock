@@ -2,6 +2,7 @@ import { api, t, applyI18n, send, $, el, formatNumber, formatTime, switchControl
 import { LISTS, GROUPS, PROFILES, tooManyLists } from "../core/lists.js";
 import { backupOf } from "../core/runtime.js";
 import { trackingGrade } from "../core/grade.js";
+import { hostOfInput } from "../core/psl.js";
 
 let caps = {};
 let settings = null;
@@ -176,7 +177,7 @@ $("clearReport").addEventListener("click", () => change("clearReport", {}, t("re
 $("showBadge").addEventListener("change", (event) => change("setShowBadge", { enabled: event.target.checked }));
 $("cookieReject").addEventListener("change", (event) => change("setCookieReject", { enabled: event.target.checked }));
 $("lookalikeWarn").addEventListener("change", (event) => change("setLookalikeWarn", { enabled: event.target.checked }));
-$("protectedSites").addEventListener("change", (event) => change("setProtectedSites", { sites: event.target.value.split(/[\s,]+/).filter(Boolean) }, t("protectedSaved")));
+$("protectedSites").addEventListener("change", (event) => change("setProtectedSites", { sites: event.target.value.split(/[\s,]+/).map(hostOfInput).filter(Boolean) }, t("protectedSaved")));
 $("exportSettings").addEventListener("click", () => {
   const blob = new Blob([`${JSON.stringify(backupOf(settings), null, 2)}\n`], { type: "application/json" });
   const link = el("a", { href: URL.createObjectURL(blob), download: `privablock-backup-${new Date().toISOString().slice(0, 10)}.json` });

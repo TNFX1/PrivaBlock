@@ -18,6 +18,11 @@ export function normalizeHost(value) {
   return String(value || "").trim().toLowerCase().replace(/^\.+|\.+$/g, "");
 }
 
+/** A host typed or pasted by a person: an address copied from the address bar (https://www.bank.com/login) counts as its host. */
+export function hostOfInput(value) {
+  return normalizeHost(String(value || "").trim().replace(/^[a-z][a-z0-9+.-]*:\/\//i, "").replace(/[/?#].*$/, "").replace(/:\d+$/, ""));
+}
+
 /** True when the last label of `host` is a real top-level domain ("com", "tr", not "js"). */
 export function hasKnownTld(host) {
   return exact.has(host.slice(host.lastIndexOf(".") + 1).toLowerCase());
